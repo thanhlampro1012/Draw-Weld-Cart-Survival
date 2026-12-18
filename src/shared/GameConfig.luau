@@ -4,7 +4,7 @@
 
 local GameConfig = {}
 
-GameConfig.UPDATE_VERSION_TITLE = "Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Combo Bay"
+GameConfig.UPDATE_VERSION_TITLE = "Update 3.1 - Global EN/VI, Cảnh Quan 5 Khu, Overdrive x1.6 & Combo Bay"
 
 -- 1. Kích thước Bảng Vẽ Thiết Kế Xe 2D -> 3D (12 cột chiều dài x 7 hàng chiều cao)
 GameConfig.GRID_COLS = 12
@@ -353,6 +353,11 @@ GameConfig.GIFTCODES = {
 		Code = "FRONT30",
 		RewardBolts = 150,
 		Description = "Quà Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Air Combo",
+	},
+	GLOBAL31 = {
+		Code = "GLOBAL31",
+		RewardBolts = 120,
+		Description = "Global EN/VI Edition Launch Gift (+120 Gold Bolts)",
 	},
 } :: { [string]: GiftcodeSpec }
 

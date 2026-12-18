@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
 local ServerFolder = script.Parent :: Instance
@@ -25,6 +26,7 @@ MonetizationService.Init()
 -- 2. Lắng nghe yêu cầu Đóng Xe từ Bảng Vẽ 2D, Gara 3 Khe Bản Vẽ & Điều khiển Nitro / Thu hồi xe
 local lastSlotSaveClock: { [Player]: number } = {}
 local lastCopyTopClock: { [Player]: number } = {}
+local lastLangSwitchClock: { [Player]: number } = {}
 
 local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { number } }
 	local out: { { number } } = {}
@@ -119,11 +121,14 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 end
 
 RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(player: Player, slotIndex: any, rawCells: any)
+	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	local now = os.clock()
 	if lastSlotSaveClock[player] and (now - lastSlotSaveClock[player]) < GameConfig.BLUEPRINT_SLOT_SAVE_COOLDOWN_SEC then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
 			"Vui lòng đợi 1 giây trước khi lưu khe bản vẽ tiếp theo!",
+			"Please wait 1 second before saving another garage slot!",
 			Color3.fromRGB(255, 195, 90)
 		)
 		return
@@ -143,9 +148,11 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	end
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
 	if slotIdx > maxUnlocked then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
 			string.format("Khe %d đang khóa! Mở NÂNG CẤP để mở rộng Gara Khe 4 (hoặc sở hữu VIP)!", slotIdx),
+			string.format("Slot %d is locked! Open UPGRADES to unlock Garage Slot 4 (or VIP Pass)!", slotIdx),
 			Color3.fromRGB(255, 195, 95)
 		)
 		return
@@ -155,9 +162,11 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	local filtered = sanitizeSlotCellsForPlayer(player, rawCells)
 	local savedOk, savedCells = DataManager.SaveBlueprintSlot(player, slotIdx, filtered)
 	if not savedOk or not savedCells then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
 			string.format("Cần vẽ tối thiểu 3 khối hợp lệ trước khi lưu vào Khe %d!", slotIdx),
+			string.format("Draw at least 3 valid blocks before saving to Slot %d!", slotIdx),
 			Color3.fromRGB(255, 165, 85)
 		)
 		return
@@ -165,9 +174,11 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 
 	DataManager.RequestSavePlayer(player)
 	MonetizationService.SyncPerks(player, false)
-	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+	Localization.SendBanner(
+		bannerRemote,
 		player,
 		string.format("Đã lưu bản vẽ (%d khối) vào Khe %d thành công!", #savedCells, slotIdx),
+		string.format("Saved blueprint (%d blocks) to Slot %d!", #savedCells, slotIdx),
 		Color3.fromRGB(95, 240, 145)
 	)
 end)
@@ -205,9 +216,11 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 	end
 
 	if not bestPlr or not bestBlueprint then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			RemotesInit.GetEvent("GameBannerAlert"),
 			player,
 			"Hiện chưa có bản vẽ kỹ sư khác trong phòng để sao chép! Thử mẫu Tên Lửa / Tàu Lượn nhé!",
+			"No other engineer's blueprint in this server to copy yet! Try Rocket / Glider / Spring presets!",
 			Color3.fromRGB(255, 205, 95)
 		)
 		return
@@ -286,6 +299,17 @@ RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: 
 		if not ok and #msg > 0 then
 			RemotesInit.GetEvent("GameBannerAlert"):FireClient(player, msg, Color3.fromRGB(255, 195, 95))
 		end
+	elseif cmd == "SetLanguage" then
+		local now = os.clock()
+		if lastLangSwitchClock[player] and (now - lastLangSwitchClock[player]) < 0.25 then
+			return
+		end
+		local newLang = Localization.SetPlayerLang(player, flag)
+		if newLang then
+			lastLangSwitchClock[player] = now
+			CartBuilderService.RefreshEngineerBadge(player)
+			MonetizationService.SyncPerks(player, false)
+		end
 	end
 end)
 
@@ -327,11 +351,16 @@ local function onPlayerAdded(player: Player)
 			end
 			MonetizationService.SyncPerks(player, includeBp)
 			if includeBp then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					RemotesInit.GetEvent("GameBannerAlert"),
 					player,
 					string.format(
-						"[%s] Mở Nâng Cấp nhập mã FRONT30 (+150 Vít), thử OVERDRIVE x1.6, Combo Bay & Cảnh Quan 5 Khu!",
-						GameConfig.UPDATE_VERSION_TITLE
+						"[%s] Mở Nâng Cấp nhập mã GLOBAL31 (+120 Vít) & FRONT30 (+150 Vít), bật OVERDRIVE x1.6!",
+						Localization.GetUpdateTitle("vi")
+					),
+					string.format(
+						"[%s] Open UPGRADES & redeem GLOBAL31 (+120 Bolts) & FRONT30 (+150 Bolts), try OVERDRIVE x1.6!",
+						Localization.GetUpdateTitle("en")
 					),
 					Color3.fromRGB(130, 235, 255)
 				)
@@ -360,6 +389,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	lastSlotSaveClock[player] = nil
 	lastCopyTopClock[player] = nil
+	lastLangSwitchClock[player] = nil
 	lastProfileDigest[player] = nil
 	lastVoteChampClock[player] = nil
 	votedChampionUsers[player] = nil
@@ -492,9 +522,11 @@ RemotesInit.GetEvent("VoteChampionCartRequest").OnServerEvent:Connect(function(p
 	end
 
 	if not targetPlr then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			RemotesInit.GetEvent("GameBannerAlert"),
 			player,
 			"Hiện chưa có Xe Quán Quân của người chơi khác trong phòng để bình chọn! Bấm 👥 mời bạn bè vào đua nhé!",
+			"No other player's Champion Cart in this server to vote yet! Click 👥 to invite friends!",
 			Color3.fromRGB(255, 205, 95)
 		)
 		return
@@ -506,9 +538,11 @@ RemotesInit.GetEvent("VoteChampionCartRequest").OnServerEvent:Connect(function(p
 		votedChampionUsers[player] = votedMap
 	end
 	if votedMap[targetPlr.UserId] then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			RemotesInit.GetEvent("GameBannerAlert"),
 			player,
 			string.format("Bạn đã tặng 👍 cho xe của %s trong phiên này rồi!", targetPlr.DisplayName),
+			string.format("You already liked %s's cart this session!", targetPlr.DisplayName),
 			Color3.fromRGB(130, 225, 255)
 		)
 		return
@@ -531,22 +565,29 @@ RemotesInit.GetEvent("VoteChampionCartRequest").OnServerEvent:Connect(function(p
 	MonetizationService.SyncPerks(player, false)
 	refreshWorkshopLeaderboard()
 
-	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
+	Localization.SendBanner(
+		bannerRemote,
 		player,
 		string.format("Đã tặng 👍 cho Xe Quán Quân của %s (♥%d)! Bạn nhận +%d Ốc Vít cảm ơn!", targetPlr.DisplayName, newLikes, voterReward),
+		string.format("Liked %s's Champion Cart (♥%d)! You earned +%d Gold Bolts!", targetPlr.DisplayName, newLikes, voterReward),
 		Color3.fromRGB(115, 250, 175)
 	)
-	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+	Localization.SendBanner(
+		bannerRemote,
 		targetPlr,
 		string.format("%s vừa tặng 👍 cho Xe Quán Quân của bạn (♥%d)! Nhận +%d Ốc Vít Vàng!", player.DisplayName, newLikes, authorReward),
+		string.format("%s liked your Champion Cart (♥%d)! Earned +%d Gold Bolts!", player.DisplayName, newLikes, authorReward),
 		Color3.fromRGB(255, 220, 85)
 	)
 	if newLikes == 3 then
 		local popAch = GameConfig.ACHIEVEMENTS.PopularBuilder
 		if popAch then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				targetPlr,
-				string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", popAch.Title, popAch.RewardBolts),
+				string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetAchievementTitle(popAch.Id, "vi"), popAch.RewardBolts),
+				string.format("ACHIEVEMENT UNLOCKED [%s]! Open UPGRADES for +%d Bolts!", Localization.GetAchievementTitle(popAch.Id, "en"), popAch.RewardBolts),
 				Color3.fromRGB(255, 225, 75)
 			)
 		end
@@ -658,7 +699,12 @@ task.spawn(function()
 			local evSpec = GameConfig.LIVE_TRACK_EVENTS[evId]
 			if evSpec then
 				CartBuilderService.SetActiveTrackEvent(evSpec.Id, evSpec.DurationSec)
-				RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(evSpec.BannerText, evSpec.AccentColor)
+				Localization.BroadcastBanner(
+					RemotesInit.GetEvent("GameBannerAlert"),
+					Localization.GetLiveEventBanner(evSpec.Id, "vi") or evSpec.BannerText,
+					Localization.GetLiveEventBanner(evSpec.Id, "en") or evSpec.BannerText,
+					evSpec.AccentColor
+				)
 			end
 		end
 	end
@@ -672,9 +718,16 @@ task.spawn(function()
 			sprintPhase = "Countdown"
 			sprintPhaseEndsAt = os.clock() + GameConfig.ROOM_SPRINT.CountdownSec
 			table.clear(sprintScores)
-			RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+			local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
+			Localization.BroadcastBanner(
+				bannerRemote,
 				string.format(
 					"ĐUA NƯỚC RÚT PHÒNG sau %ds! Chuẩn bị xe tại Xưởng để phóng cùng lúc, Hút Gió & giật +%d Ốc Vít!",
+					GameConfig.ROOM_SPRINT.CountdownSec,
+					GameConfig.ROOM_SPRINT.WinnerRewardBolts
+				),
+				string.format(
+					"ROOM SPRINT in %ds! Get ready at the Workshop to launch together, Slipstream & win +%d Bolts!",
 					GameConfig.ROOM_SPRINT.CountdownSec,
 					GameConfig.ROOM_SPRINT.WinnerRewardBolts
 				),
@@ -687,9 +740,16 @@ task.spawn(function()
 				sprintActiveStartedAt = os.clock()
 				sprintPhaseEndsAt = sprintActiveStartedAt + GameConfig.ROOM_SPRINT.DurationSec
 				table.clear(sprintScores)
-				RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+				Localization.BroadcastBanner(
+					bannerRemote,
 					string.format(
 						"XUẤT PHÁT ĐUA NƯỚC RÚT (%ds)! Phóng xe ngay — Top 1 (>=%dM) nhận +%d Ốc Vít Vàng!",
+						GameConfig.ROOM_SPRINT.DurationSec,
+						GameConfig.ROOM_SPRINT.MinQualifyMeters,
+						GameConfig.ROOM_SPRINT.WinnerRewardBolts
+					),
+					string.format(
+						"ROOM SPRINT GO! (%ds) Launch NOW — #1 Distance (>=%dM) wins +%d Gold Bolts!",
 						GameConfig.ROOM_SPRINT.DurationSec,
 						GameConfig.ROOM_SPRINT.MinQualifyMeters,
 						GameConfig.ROOM_SPRINT.WinnerRewardBolts
@@ -722,9 +782,17 @@ task.spawn(function()
 					DataManager.RequestSavePlayer(winner)
 					MonetizationService.SyncPerks(winner, false)
 					local timeStr = if bestSprintTime < 9999 then string.format(" (%.1fs)", bestSprintTime) else ""
-					RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+					Localization.BroadcastBanner(
+						bannerRemote,
 						string.format(
 							"QUÁN QUÂN ĐUA NƯỚC RÚT: %s đạt %dM%s và giật +%d Ốc Vít Vàng!",
+							winner.DisplayName,
+							math.floor(bestSprintM),
+							timeStr,
+							awarded
+						),
+						string.format(
+							"ROOM SPRINT WINNER: %s reached %dM%s and won +%d Gold Bolts!",
 							winner.DisplayName,
 							math.floor(bestSprintM),
 							timeStr,
@@ -733,9 +801,14 @@ task.spawn(function()
 						Color3.fromRGB(255, 225, 75)
 					)
 				elseif #Players:GetPlayers() > 0 then
-					RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+					Localization.BroadcastBanner(
+						bannerRemote,
 						string.format(
 							"Chặng Đua Nước Rút kết thúc! Chưa kỹ sư nào chạm mốc %dM — chuẩn bị cho chặng tiếp theo!",
+							GameConfig.ROOM_SPRINT.MinQualifyMeters
+						),
+						string.format(
+							"Room Sprint ended! No racer reached %dM — gear up for the next heat!",
 							GameConfig.ROOM_SPRINT.MinQualifyMeters
 						),
 						Color3.fromRGB(185, 220, 255)
@@ -767,8 +840,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		telemetryAcc = 0
 		local nowTick = os.clock()
 		local liveEvId, liveEvSec = CartBuilderService.GetActiveTrackEventInfo()
-		local liveEvSpec = if liveEvId then GameConfig.LIVE_TRACK_EVENTS[liveEvId] else nil
-		local liveEvTitle = if liveEvSpec then liveEvSpec.Title else nil
 
 		local sprintSec = if sprintPhase ~= "Idle" then math.max(0, math.ceil(sprintPhaseEndsAt - nowTick)) else 0
 		local sprintLeaderName: string? = nil
@@ -850,16 +921,19 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 			lastProfileDigest[plr] = digest
 
+			local plrLang = Localization.GetPlayerLang(plr)
+			local liveEvTitleForPlr = if liveEvId then Localization.GetLiveEventTitle(liveEvId, plrLang) else nil
 			local st = CartBuilderService.GetActiveCart(plr)
 			if st and st.Seat.Parent then
 				local meters = math.floor(st.MaxMetersThisRun)
-				local biomeName = GameConfig.BIOMES[1].Title
-				for _, b in ipairs(GameConfig.BIOMES) do
+				local biomeIdx = 1
+				for idxB, b in ipairs(GameConfig.BIOMES) do
 					if meters >= b.StartM and meters <= b.EndM then
-						biomeName = b.Title
+						biomeIdx = idxB
 						break
 					end
 				end
+				local biomeName = Localization.GetBiomeTitle(biomeIdx, plrLang)
 
 				local intact = 0
 				for _, p in ipairs(st.Model:GetChildren()) do
@@ -892,7 +966,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 					AirCombo = st.AirComboCount,
 					BiomeTitle = biomeName,
 					ActiveEventId = liveEvId,
-					ActiveEventTitle = liveEvTitle,
+					ActiveEventTitle = liveEvTitleForPlr,
 					ActiveEventSec = liveEvSec,
 					SprintPhase = sprintPhase,
 					SprintSec = sprintSec,
@@ -913,9 +987,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 					IsDrafting = false,
 					IsOverdrive = false,
 					AirCombo = 0,
-					BiomeTitle = "Xưởng Đóng Xe Đỉnh Đồi - Mở Bảng Vẽ [B] để chế tạo!",
+					BiomeTitle = Localization.Pick(
+						plrLang,
+						"Xưởng Đóng Xe Đỉnh Đồi - Mở Bảng Vẽ [B] để chế tạo!",
+						"Hilltop Workshop - Open Draw Board [B] to build!"
+					),
 					ActiveEventId = liveEvId,
-					ActiveEventTitle = liveEvTitle,
+					ActiveEventTitle = liveEvTitleForPlr,
 					ActiveEventSec = liveEvSec,
 					SprintPhase = sprintPhase,
 					SprintSec = sprintSec,

@@ -12,7 +12,10 @@ local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
+
+local currentLang: Localization.LangCode = Localization.GetClientLang(localPlayer)
 
 type GhostSample = {
 	T: number,
@@ -201,8 +204,15 @@ ghostTagLbl.BackgroundTransparency = 0.22
 ghostTagLbl.Font = Enum.Font.GothamBold
 ghostTagLbl.TextScaled = true
 ghostTagLbl.TextColor3 = Color3.fromRGB(130, 245, 255)
-ghostTagLbl.Text = "BÓNG MA KỶ LỤC"
+ghostTagLbl.Text = if currentLang == "vi" then "BÓNG MA KỶ LỤC" else "PB GHOST"
 ghostTagLbl.Parent = ghostBb
+
+localPlayer:GetAttributeChangedSignal("PreferredLang"):Connect(function()
+	currentLang = Localization.GetClientLang(localPlayer)
+	if not hasActiveCart then
+		ghostTagLbl.Text = if currentLang == "vi" then "BÓNG MA KỶ LỤC" else "PB GHOST"
+	end
+end)
 
 local function makeSafeGhostCFrame(pos: Vector3, dir: Vector3): CFrame
 	local horiz = math.sqrt(dir.X * dir.X + dir.Z * dir.Z)
@@ -354,8 +364,15 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 		if bestGhostFinishSec >= 5 then
 			local ghostM = math.clamp((GameConfig.TRACK_START_Z - ghostCurrentZ) / GameConfig.STUDS_PER_METER, 0, GameConfig.TARGET_DISTANCE_M)
 			local deltaM = math.floor(meters - ghostM)
-			local deltaText = if deltaM >= 0 then string.format("+%dM DẪN TRƯỚC", deltaM) else string.format("%dM BÁM ĐUÔI", deltaM)
-			ghostTagLbl.Text = string.format("BÓNG MA KỶ LỤC (%.1fs)\n%s", bestGhostFinishSec, deltaText)
+			local deltaText = if deltaM >= 0
+				then Localization.Pick(currentLang, string.format("+%dM DẪN TRƯỚC", deltaM), string.format("+%dM AHEAD", deltaM))
+				else Localization.Pick(currentLang, string.format("%dM BÁM ĐUÔI", deltaM), string.format("%dM BEHIND", deltaM))
+			ghostTagLbl.Text = string.format(
+				"%s (%.1fs)\n%s",
+				Localization.Pick(currentLang, "BÓNG MA KỶ LỤC", "PB GHOST"),
+				bestGhostFinishSec,
+				deltaText
+			)
 			ghostTagLbl.TextColor3 = if deltaM >= 0 then Color3.fromRGB(115, 255, 175) else Color3.fromRGB(130, 240, 255)
 		end
 	else

@@ -267,6 +267,8 @@ def test_economy_curves(gc_src: str, mon_src: str, errors: list):
         fail_list(errors, "Update28Config: Missing GameConfig.ROOM_SPRINT or SPRING28 giftcode")
     if "GameConfig.OVERDRIVE" not in gc_src or "GameConfig.AIR_COMBO" not in gc_src or "GameConfig.CHAMPION_VOTE" not in gc_src or "FRONT30" not in gc_src:
         fail_list(errors, "Update30Config: Missing OVERDRIVE, AIR_COMBO, CHAMPION_VOTE or FRONT30")
+    if "GLOBAL31" not in gc_src:
+        fail_list(errors, "Update31Config: Missing GLOBAL31 giftcode")
 
     m_streak = re.search(r"LOGIN_STREAK_REWARDS\s*=\s*\{([^}]+)\}", gc_src)
     if not m_streak:
@@ -416,6 +418,19 @@ def test_server_hygiene(errors: list):
         fail_list(errors, "ConsoleAndSocial: CartDesignerHUD must support Gamepad (ButtonX/L1/R1/Y) and SocialService PromptGameInvite")
     if "OverdriveToggleButton" not in hud_src or "VoteChampionButton" not in hud_src or "ToggleBgmButton" not in hud_src or "TweenService" not in hud_src:
         fail_list(errors, "Update30UX: CartDesignerHUD must include OverdriveToggleButton, VoteChampionButton, ToggleBgmButton & TweenService polish")
+    if "LanguageToggleButton" not in hud_src or "refreshLanguageUI" not in hud_src or 'FireServer("SetLanguage"' not in hud_src or "brushBar.Size = UDim2.fromOffset(440, 36)" not in hud_src or "driveSkillRow.Size = UDim2.fromOffset(264, 30)" not in hud_src:
+        fail_list(errors, "Update31Global: CartDesignerHUD must include LanguageToggleButton, live refreshLanguageUI, SetLanguage sync & mobile touch heights")
+    if 'cmd == "SetLanguage"' not in main_src or "lastLangSwitchClock" not in main_src:
+        fail_list(errors, "Update31Global: Main.server.luau must handle rate-limited SetLanguage command")
+    for rel_loc in (
+        os.path.join("src", "server", "Main.server.luau"),
+        os.path.join("src", "server", "CartBuilderService.luau"),
+        os.path.join("src", "server", "MonetizationService.luau"),
+        os.path.join("src", "client", "CartDesignerHUD.client.luau"),
+        os.path.join("src", "client", "SpeedWindFX.client.luau"),
+    ):
+        if 'WaitForChild("Localization")' not in read_text(rel_loc):
+            fail_list(errors, f"Update31Global: {rel_loc} must require Shared.Localization")
 
     # Branding & store assets hygiene
     for sub_dir in ("shared", "server", "client"):

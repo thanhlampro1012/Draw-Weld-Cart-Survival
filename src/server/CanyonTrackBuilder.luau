@@ -224,7 +224,7 @@ local function populateIceCanyonShortcut(world: Folder)
 		CanCollide = false,
 		Parent = trackFolder,
 	})
-	attachMilestoneSign(entrySign, "ĐƯỜNG TẮT BĂNG GIÁ (+80 ỐC VÍT!)", Color3.fromRGB(22, 85, 130))
+	attachMilestoneSign(entrySign, "ICE SHORTCUT / ĐƯỜNG TẮT BĂNG (+80 BOLTS!)", Color3.fromRGB(22, 85, 130))
 
 	-- Mặt cầu băng trơn hẹp trên cao (Z: -1258 -> -1690, rộng 12 studs, Y = 10.0 vượt hoàn toàn trên Trục Nghiền!)
 	local iceDeck = makePart({
@@ -650,7 +650,7 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 
 	if not info or #info.Blueprint < 3 then
 		if signLbl then
-			signLbl.Text = "XE QUÁN QUÂN PHÒNG\nĐang chờ kỷ lục đầu tiên..."
+			signLbl.Text = "ROOM CHAMPION / QUÁN QUÂN PHÒNG\nWaiting for first record..."
 			signLbl.TextColor3 = Color3.fromRGB(255, 225, 85)
 		end
 		return
@@ -661,7 +661,7 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 		local spdSuffix = if info.BestFinishTimeSec > 0 then string.format(" | ⚡%.1fs", info.BestFinishTimeSec) else ""
 		local likesVal = math.floor(info.LikesCount or 0)
 		local likeSuffix = if likesVal > 0 then string.format(" | ♥%d", likesVal) else ""
-		signLbl.Text = string.format("QUÁN QUÂN: %s%s\n%dM%s%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix, likeSuffix)
+		signLbl.Text = string.format("CHAMPION: %s%s\n%dM%s%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix, likeSuffix)
 		signLbl.TextColor3 = if info.IsVIP then Color3.fromRGB(255, 225, 75) else Color3.fromRGB(130, 240, 255)
 	end
 
@@ -772,7 +772,7 @@ function CanyonTrackBuilder.UpdateGlobalLeaderboard(entries: { GlobalLeaderboard
 	if gHeader then
 		gHeader.BackgroundColor3 = Color3.fromRGB(26, 62, 94)
 		gHeader.TextColor3 = Color3.fromRGB(125, 240, 255)
-		gHeader.Text = "BẢNG VÀNG TOÀN CẦU — TOP 10 XA NHẤT (M)"
+		gHeader.Text = "GLOBAL TOP 10 — BEST DISTANCE (M) / XA NHẤT"
 	end
 
 	for rank = 1, 10 do
@@ -786,7 +786,7 @@ function CanyonTrackBuilder.UpdateGlobalLeaderboard(entries: { GlobalLeaderboard
 				end
 				gRow.Text = string.format(" #%d  %-14s | %4d M", rank, name, math.floor(item.BestMeters))
 			else
-				gRow.Text = string.format(" #%d  (Chưa có kỷ lục)", rank)
+				gRow.Text = string.format(" #%d  ---", rank)
 			end
 		end
 	end
@@ -806,7 +806,7 @@ function CanyonTrackBuilder.UpdateGlobalSpeedrunLeaderboard(entries: { GlobalSpe
 	if gHeader then
 		gHeader.BackgroundColor3 = Color3.fromRGB(76, 38, 112)
 		gHeader.TextColor3 = Color3.fromRGB(255, 225, 95)
-		gHeader.Text = "BẢNG VÀNG TOÀN CẦU — TOP 10 SPEEDRUN 1,000M"
+		gHeader.Text = "GLOBAL TOP 10 — SPEEDRUN 1,000M"
 	end
 
 	for rank = 1, 10 do
@@ -820,7 +820,7 @@ function CanyonTrackBuilder.UpdateGlobalSpeedrunLeaderboard(entries: { GlobalSpe
 				end
 				gRow.Text = string.format(" #%d  %-13s | %6.2fs", rank, name, item.BestFinishTimeSec)
 			else
-				gRow.Text = string.format(" #%d  (Chưa có Speedrun)", rank)
+				gRow.Text = string.format(" #%d  ---", rank)
 			end
 		end
 	end
@@ -838,7 +838,7 @@ function CanyonTrackBuilder.UpdateWorkshopLeaderboard(entries: { LeaderboardRowE
 
 	local colHeader = bg:FindFirstChild("ColumnsLabel") :: TextLabel?
 	if colHeader then
-		colHeader.Text = "HẠNG | KỸ SƯ CHẾ TẠO XE     | KỶ LỤC | SPEEDRUN | LƯỢT"
+		colHeader.Text = "RANK | ENGINEER / KỸ SƯ     | BEST M | SPEED  | RUNS"
 	end
 
 	for rank = 1, 5 do
@@ -1040,7 +1040,7 @@ local function populateScenicEnvironment(world: Folder)
 		nil,
 		nil
 	)
-	attachArchSign(startBeam, "DRAW & WELD CANYON 1,000M — PHÓNG XUỐNG THUNG LŨNG!", Color3.fromRGB(110, 240, 255))
+	attachArchSign(startBeam, "DRAW & WELD 1,000M — LAUNCH NOW! / PHÓNG NGAY!", Color3.fromRGB(110, 240, 255))
 
 	-- Vạch sọc an toàn Vàng-Đen dọc mép dốc phóng Xưởng
 	for stripe = -5, 5 do
@@ -1058,11 +1058,11 @@ local function populateScenicEnvironment(world: Folder)
 
 	-- B. Khung Trụ Thép & Bảng SurfaceGui Rực Rỡ Cho 5 Cổng Mốc (200M / 400M / 600M / 800M / 1,000M)
 	local gateSpecs = {
-		{ M = 200, Title = "200M — KHU 2: CẦU GÃY VỰC SÂU (ĐỆM XANH + NITRO!)", Color = Color3.fromRGB(75, 230, 255) },
-		{ M = 400, Title = "400M — KHU 3: TRỤC NGHIỀN & ĐƯỜNG TẮT BĂNG BÊN PHẢI!", Color = Color3.fromRGB(175, 130, 255) },
-		{ M = 600, Title = "600M — KHU 4: KHE DUNG NHAM & 2 CỔNG BAY LÀN GIỮA!", Color = Color3.fromRGB(255, 118, 52) },
-		{ M = 800, Title = "800M — KHU 5: ĐẠI LỘ NƯỚC RÚT VỀ ĐÀI VINH QUANG!", Color = Color3.fromRGB(255, 220, 72) },
-		{ M = 1000, Title = "★ 1,000M — ĐÀI VINH QUANG KỸ SƯ CHẾ TẠO XE! ★", Color = Color3.fromRGB(95, 255, 155) },
+		{ M = 200, Title = "200M — BROKEN BRIDGES / CẦU GÃY VỰC SÂU (NITRO!)", Color = Color3.fromRGB(75, 230, 255) },
+		{ M = 400, Title = "400M — CRUSHERS & ICE SHORTCUT (RIGHT!) / CẦU BĂNG", Color = Color3.fromRGB(175, 130, 255) },
+		{ M = 600, Title = "600M — LAVA CANYON & AIR GATES / KHE DUNG NHAM", Color = Color3.fromRGB(255, 118, 52) },
+		{ M = 800, Title = "800M — FINAL SPRINT / ĐẠI LỘ NƯỚC RÚT 1,000M!", Color = Color3.fromRGB(255, 220, 72) },
+		{ M = 1000, Title = "★ 1,000M — VICTORY PODIUM / ĐÀI VINH QUANG! ★", Color = Color3.fromRGB(95, 255, 155) },
 	}
 	for _, g in ipairs(gateSpecs) do
 		local gz = -g.M * GameConfig.STUDS_PER_METER

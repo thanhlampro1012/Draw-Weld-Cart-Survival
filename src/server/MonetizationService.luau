@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
@@ -112,11 +113,13 @@ function MonetizationService.GrantGamepass(player: Player, passKey: string, sile
 	if alreadyOwned and silentIfAlreadyOwned then
 		return
 	end
-	local passInfo = MonetizationConfig.GAMEPASSES[passKey]
-	local displayLabel = if passInfo then passInfo.DisplayName else passKey
-	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
+	local lang = Localization.GetPlayerLang(player)
+	local labelVi = Localization.GetGamepassName(passKey, "vi")
+	local labelEn = Localization.GetGamepassName(passKey, "en")
+	bannerRemote:FireClient(
 		player,
-		"Đã kích hoạt bản quyền Kỹ Sư VIP: " .. displayLabel,
+		Localization.Pick(lang, "Đã kích hoạt bản quyền Kỹ Sư VIP: " .. labelVi, "Activated VIP Pass: " .. labelEn),
 		Color3.fromRGB(95, 240, 145)
 	)
 end
@@ -135,6 +138,7 @@ function MonetizationService.CheckOwnedPasses(player: Player)
 end
 
 function MonetizationService.ExecuteProductReward(player: Player, rewardAction: string): boolean
+	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	if rewardAction == "Grant300Bolts" then
 		local granted = DataManager.AddBolts(player, 300)
 		local prof = DataManager.GetProfile(player)
@@ -142,40 +146,47 @@ function MonetizationService.ExecuteProductReward(player: Player, rewardAction: 
 			AnalyticsTracker.LogBoltsSource(player, granted, prof.GoldBolts, "IAP", "BoltPack300")
 		end
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			"Đã cộng +300 Ốc Vít Vàng vào kho chế tạo!",
+			string.format("Đã cộng +%d Ốc Vít Vàng vào kho chế tạo!", granted),
+			string.format("Added +%d Gold Bolts to your workshop!", granted),
 			Color3.fromRGB(255, 215, 70)
 		)
 		return true
 	elseif rewardAction == "RefillNitroAndHealBlocks" then
 		if CartBuilderService.RefillAndHealActiveCart(player) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Đã nạp đầy 100% Bình Nitro & Hàn cứng lại toàn bộ khối xe đang chạy!",
+				"Refilled 100% Nitro & fully repaired all cart blocks!",
 				Color3.fromRGB(95, 245, 255)
 			)
 			return true
 		else
-			-- Dự phòng nếu xe vừa vỡ đúng tích tắc thanh toán: hoàn bù +180 Ốc Vít Vàng để không mất quyền lợi!
 			local granted = DataManager.AddBolts(player, 180)
 			local prof = DataManager.GetProfile(player)
 			if granted > 0 and prof then
 				AnalyticsTracker.LogBoltsSource(player, granted, prof.GoldBolts, "IAP", "RefillNitroFallback")
 			end
 			MonetizationService.SyncPerks(player, false)
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				string.format("Xe vừa về xưởng nên gói Hàn Xe được quy đổi thành +%d Ốc Vít Vàng!", granted),
+				string.format("Cart returned to workshop — Repair Pack converted into +%d Gold Bolts!", granted),
 				Color3.fromRGB(255, 215, 75)
 			)
 			return true
 		end
 	elseif rewardAction == "RocketBoostForward" then
 		if CartBuilderService.RocketWarpForward(player) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"TÊN LỬA ĐẨY SIÊU TỐC! Bay vọt +150M qua khu vực nguy hiểm!",
+				"SUPER ROCKET WARP! Blasted +150M past the danger zone!",
 				Color3.fromRGB(255, 165, 55)
 			)
 			return true
@@ -186,9 +197,11 @@ function MonetizationService.ExecuteProductReward(player: Player, rewardAction: 
 				AnalyticsTracker.LogBoltsSource(player, granted, prof.GoldBolts, "IAP", "RocketBoostFallback")
 			end
 			MonetizationService.SyncPerks(player, false)
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				string.format("Xe đã rời đường đua nên Tên Lửa Đẩy được quy đổi thành +%d Ốc Vít Vàng!", granted),
+				string.format("Cart left the track — Rocket Warp converted into +%d Gold Bolts!", granted),
 				Color3.fromRGB(255, 215, 75)
 			)
 			return true
@@ -198,6 +211,7 @@ function MonetizationService.ExecuteProductReward(player: Player, rewardAction: 
 end
 
 function MonetizationService.Init()
+	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	-- 1. Nâng cấp F2P bằng Ốc Vít Vàng
 	RemotesInit.GetEvent("BuyUpgradeRequest").OnServerEvent:Connect(function(player: Player, upgId: any)
 		if typeof(upgId) ~= "string" or #upgId == 0 or #upgId > 64 or not checkShopRateLimit(player) then
@@ -214,18 +228,22 @@ function MonetizationService.Init()
 			or (upgId == "TurboNitroUpgrade" and prof.HasTurboNitro)
 			or (upgId == "ExtraGarageSlotUpgrade" and (prof.HasExtraGarageSlot or prof.HasTitaniumVIP))
 		then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Bạn đã mở khóa công nghệ chế tạo này (hoặc bản cao hơn) rồi!",
+				"You already unlocked this workshop upgrade (or a higher tier)!",
 				Color3.fromRGB(115, 225, 255)
 			)
 			return
 		end
 
 		if not DataManager.SpendBolts(player, spec.CostBolts) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				string.format("Chưa đủ Ốc Vít Vàng! Cần %d Ốc Vít (Hiện có: %d).", spec.CostBolts, prof.GoldBolts),
+				string.format("Not enough Gold Bolts! Need %d Bolts (Current: %d).", spec.CostBolts, prof.GoldBolts),
 				Color3.fromRGB(255, 95, 85)
 			)
 			return
@@ -245,9 +263,11 @@ function MonetizationService.Init()
 		AnalyticsTracker.LogOnboardingStep(player, 4, "BoughtFirstWorkshopUpgrade")
 		MonetizationService.SyncPerks(player, false)
 		DataManager.SavePlayer(player)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			"Đã nâng cấp Xưởng Đóng Xe: " .. spec.DisplayName,
+			"Đã nâng cấp Xưởng Đóng Xe: " .. Localization.GetUpgradeName(upgId, "vi"),
+			"Workshop Upgraded: " .. Localization.GetUpgradeName(upgId, "en"),
 			Color3.fromRGB(95, 240, 145)
 		)
 	end)
@@ -265,9 +285,11 @@ function MonetizationService.Init()
 
 		if DataManager.HasFlameSkin(player, skinId) then
 			if DataManager.GetEquippedFlameSkin(player) == skinId then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
-					"Xe của bạn đang sử dụng màu lửa [" .. spec.DisplayName .. "] rồi!",
+					"Xe của bạn đang sử dụng màu lửa [" .. Localization.GetFlameSkinName(skinId, "vi") .. "] rồi!",
+					"Your cart already has [" .. Localization.GetFlameSkinName(skinId, "en") .. "] equipped!",
 					Color3.fromRGB(130, 225, 255)
 				)
 				return
@@ -276,18 +298,22 @@ function MonetizationService.Init()
 			CartBuilderService.RefreshActiveCartFlameSkin(player)
 			DataManager.RequestSavePlayer(player)
 			MonetizationService.SyncPerks(player, false)
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
-				"Đã trang bị màu lửa Nitro: " .. spec.DisplayName .. "!",
+				"Đã trang bị màu lửa Nitro: " .. Localization.GetFlameSkinName(skinId, "vi") .. "!",
+				"Equipped Nitro Flame: " .. Localization.GetFlameSkinName(skinId, "en") .. "!",
 				Color3.fromRGB(115, 235, 255)
 			)
 			return
 		end
 
 		if spec.CostBolts > 0 and not DataManager.SpendBolts(player, spec.CostBolts) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
-				string.format("Chưa đủ Ốc Vít Vàng mở khóa [%s]! Cần %d Ốc Vít (Hiện có: %d).", spec.DisplayName, spec.CostBolts, prof.GoldBolts),
+				string.format("Chưa đủ Ốc Vít Vàng mở khóa [%s]! Cần %d Ốc Vít (Hiện có: %d).", Localization.GetFlameSkinName(skinId, "vi"), spec.CostBolts, prof.GoldBolts),
+				string.format("Not enough Bolts for [%s]! Need %d (Have: %d).", Localization.GetFlameSkinName(skinId, "en"), spec.CostBolts, prof.GoldBolts),
 				Color3.fromRGB(255, 95, 85)
 			)
 			return
@@ -300,9 +326,11 @@ function MonetizationService.Init()
 		CartBuilderService.RefreshActiveCartFlameSkin(player)
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			"Đã mở khóa & trang bị màu lửa Nitro: " .. spec.DisplayName .. "!",
+			"Đã mở khóa & trang bị màu lửa Nitro: " .. Localization.GetFlameSkinName(skinId, "vi") .. "!",
+			"Unlocked & Equipped Nitro Flame: " .. Localization.GetFlameSkinName(skinId, "en") .. "!",
 			Color3.fromRGB(95, 240, 145)
 		)
 	end)
@@ -320,9 +348,11 @@ function MonetizationService.Init()
 
 		if DataManager.HasPaintTheme(player, themeId) then
 			if DataManager.GetEquippedPaintTheme(player) == themeId then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
-					"Khung xe của bạn đang dùng [" .. spec.DisplayName .. "] rồi!",
+					"Khung xe của bạn đang dùng [" .. Localization.GetPaintThemeName(themeId, "vi") .. "] rồi!",
+					"Your chassis already uses [" .. Localization.GetPaintThemeName(themeId, "en") .. "]!",
 					Color3.fromRGB(130, 225, 255)
 				)
 				return
@@ -331,18 +361,22 @@ function MonetizationService.Init()
 			CartBuilderService.RefreshActiveCartPaintTheme(player)
 			DataManager.RequestSavePlayer(player)
 			MonetizationService.SyncPerks(player, false)
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
-				"Đã đổi sơn khung xe: " .. spec.DisplayName .. "!",
+				"Đã đổi sơn khung xe: " .. Localization.GetPaintThemeName(themeId, "vi") .. "!",
+				"Equipped Chassis Paint: " .. Localization.GetPaintThemeName(themeId, "en") .. "!",
 				Color3.fromRGB(115, 235, 255)
 			)
 			return
 		end
 
 		if spec.CostBolts > 0 and not DataManager.SpendBolts(player, spec.CostBolts) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
-				string.format("Chưa đủ Ốc Vít Vàng mở khóa [%s]! Cần %d Ốc Vít (Hiện có: %d).", spec.DisplayName, spec.CostBolts, prof.GoldBolts),
+				string.format("Chưa đủ Ốc Vít Vàng mở khóa [%s]! Cần %d Ốc Vít (Hiện có: %d).", Localization.GetPaintThemeName(themeId, "vi"), spec.CostBolts, prof.GoldBolts),
+				string.format("Not enough Bolts for [%s]! Need %d (Have: %d).", Localization.GetPaintThemeName(themeId, "en"), spec.CostBolts, prof.GoldBolts),
 				Color3.fromRGB(255, 95, 85)
 			)
 			return
@@ -355,9 +389,11 @@ function MonetizationService.Init()
 		CartBuilderService.RefreshActiveCartPaintTheme(player)
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			"Đã mở khóa & sơn khung xe: " .. spec.DisplayName .. "!",
+			"Đã mở khóa & sơn khung xe: " .. Localization.GetPaintThemeName(themeId, "vi") .. "!",
+			"Unlocked & Equipped Paint: " .. Localization.GetPaintThemeName(themeId, "en") .. "!",
 			Color3.fromRGB(95, 240, 145)
 		)
 	end)
@@ -366,9 +402,11 @@ function MonetizationService.Init()
 	RemotesInit.GetEvent("RedeemGiftcodeRequest").OnServerEvent:Connect(function(player: Player, rawCode: any)
 		local now = os.clock()
 		if lastGiftcodeClock[player] and (now - lastGiftcodeClock[player]) < 1.0 then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Vui lòng đợi 1 giây trước khi nhập mã Giftcode tiếp theo!",
+				"Please wait 1 second before redeeming another code!",
 				Color3.fromRGB(255, 195, 90)
 			)
 			return
@@ -386,18 +424,22 @@ function MonetizationService.Init()
 		local code = string.upper(trimmed)
 		local spec = GameConfig.GIFTCODES[code]
 		if not spec then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Mã Giftcode không tồn tại hoặc đã hết hạn!",
+				"Invalid or expired Giftcode!",
 				Color3.fromRGB(255, 100, 90)
 			)
 			return
 		end
 
 		if DataManager.HasRedeemedCode(player, code) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				string.format("Tài khoản của bạn đã nhận mã [%s] trước đó rồi!", code),
+				string.format("You have already redeemed code [%s]!", code),
 				Color3.fromRGB(255, 200, 95)
 			)
 			return
@@ -410,9 +452,11 @@ function MonetizationService.Init()
 		end
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
 			string.format("Nhập mã [%s] thành công! Nhận ngay +%d Ốc Vít Vàng!", code, granted),
+			string.format("Redeemed [%s]! Claimed +%d Gold Bolts!", code, granted),
 			Color3.fromRGB(95, 245, 145)
 		)
 	end)
@@ -428,9 +472,11 @@ function MonetizationService.Init()
 			return
 		end
 		if not DataManager.ClaimDailyQuest(player, questId, spec.Target) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Nhiệm vụ ngày này chưa hoàn thành hoặc bạn đã nhận thưởng hôm nay rồi!",
+				"Daily Quest not finished yet or already claimed today!",
 				Color3.fromRGB(255, 195, 95)
 			)
 			return
@@ -442,9 +488,11 @@ function MonetizationService.Init()
 		end
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			string.format("Nhận thưởng Nhiệm Vụ Ngày [%s]: +%d Ốc Vít Vàng!", spec.Title, granted),
+			string.format("Nhận thưởng Nhiệm Vụ Ngày [%s]: +%d Ốc Vít Vàng!", Localization.GetDailyQuestTitle(questId, "vi"), granted),
+			string.format("Claimed Daily Quest [%s]: +%d Gold Bolts!", Localization.GetDailyQuestTitle(questId, "en"), granted),
 			Color3.fromRGB(95, 245, 145)
 		)
 	end)
@@ -460,9 +508,11 @@ function MonetizationService.Init()
 		end
 		local claimedOk, rewardBolts, newStreak, rewardDay = DataManager.ClaimLoginStreak(player, GameConfig.LOGIN_STREAK_REWARDS)
 		if not claimedOk then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Bạn đã điểm danh nhận quà hôm nay rồi! Quay lại vào ngày mai để giữ chuỗi nhé!",
+				"Already claimed today's Login Streak! Come back tomorrow to keep your streak!",
 				Color3.fromRGB(255, 200, 95)
 			)
 			return
@@ -480,9 +530,11 @@ function MonetizationService.Init()
 		end
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
 			string.format("ĐIỂM DANH NGÀY %d (Chuỗi %d ngày)! Nhận ngay +%d Ốc Vít Vàng!", rewardDay, newStreak, granted),
+			string.format("DAY %d LOGIN REWARD (%d-day streak)! Claimed +%d Gold Bolts!", rewardDay, newStreak, granted),
 			Color3.fromRGB(255, 225, 75)
 		)
 	end)
@@ -498,9 +550,11 @@ function MonetizationService.Init()
 			return
 		end
 		if not DataManager.ClaimAchievement(player, achId) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Thành tựu này chưa đạt điều kiện hoặc bạn đã nhận thưởng trước đó rồi!",
+				"Achievement not unlocked yet or already claimed!",
 				Color3.fromRGB(255, 195, 95)
 			)
 			return
@@ -512,9 +566,11 @@ function MonetizationService.Init()
 		end
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			string.format("NHẬN THÀNH TỰU [%s]: +%d Ốc Vít Vàng!", spec.Title, granted),
+			string.format("NHẬN THÀNH TỰU [%s]: +%d Ốc Vít Vàng!", Localization.GetAchievementTitle(achId, "vi"), granted),
+			string.format("ACHIEVEMENT CLAIMED [%s]: +%d Gold Bolts!", Localization.GetAchievementTitle(achId, "en"), granted),
 			Color3.fromRGB(255, 225, 75)
 		)
 	end)
@@ -531,9 +587,11 @@ function MonetizationService.Init()
 		local wSnap = DataManager.GetWeeklyChallengeSnapshot(player)
 		local spec = GameConfig.GetActiveWeeklyChallenge(wSnap.WeekKey)
 		if not DataManager.ClaimWeeklyChallenge(player, spec.Target) then
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				bannerRemote,
 				player,
 				"Thử Thách Tuần này chưa hoàn thành hoặc bạn đã nhận thưởng tuần này rồi!",
+				"Weekly Challenge not finished yet or already claimed this week!",
 				Color3.fromRGB(255, 195, 95)
 			)
 			return
@@ -544,9 +602,11 @@ function MonetizationService.Init()
 		end
 		DataManager.SavePlayer(player)
 		MonetizationService.SyncPerks(player, false)
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			bannerRemote,
 			player,
-			string.format("THỬ THÁCH TUẦN HOÀN TẤT [%s]! Nhận ngay +%d Ốc Vít Vàng!", spec.Title, granted),
+			string.format("THỬ THÁCH TUẦN HOÀN TẤT [%s]! Nhận ngay +%d Ốc Vít Vàng!", Localization.GetWeeklyTitle(spec.Id, "vi"), granted),
+			string.format("WEEKLY CHALLENGE COMPLETE [%s]! Claimed +%d Gold Bolts!", Localization.GetWeeklyTitle(spec.Id, "en"), granted),
 			Color3.fromRGB(115, 245, 255)
 		)
 	end)
@@ -571,9 +631,11 @@ function MonetizationService.Init()
 				or (key == "DoubleBoltsPass" and prof.HasDoubleBolts)
 				or (key == "MonsterWheelsPass" and prof.HasMonsterWheels)
 			then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
 					"Bạn đã sở hữu gói Kỹ Sư VIP này rồi!",
+					"You already own this Gamepass!",
 					Color3.fromRGB(115, 225, 255)
 				)
 				return
@@ -581,9 +643,11 @@ function MonetizationService.Init()
 			if studioFree then
 				MonetizationService.GrantGamepass(player, key)
 			elseif info.Id <= 0 then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
 					"Gói VIP này đang chờ cập nhật ID trên Roblox Creator Hub!",
+					"This Gamepass is waiting for Creator Hub ID setup!",
 					Color3.fromRGB(255, 200, 95)
 				)
 			else
@@ -595,17 +659,21 @@ function MonetizationService.Init()
 				return
 			end
 			if (key == "MidRunFullRepairNitro" or key == "SuperRocketWarp") and not CartBuilderService.GetActiveCart(player) then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
 					"Hãy bấm [PHÓNG XE] ra đường đua trước khi kích hoạt trợ lực trên đường!",
+					"Launch your cart onto the track first to use mid-run boosts!",
 					Color3.fromRGB(255, 205, 90)
 				)
 				return
 			end
 			if key == "SuperRocketWarp" and not CartBuilderService.CanUseRocketWarp(player) then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
 					"Xe của bạn đã ở ngay trước cổng đích 1000M rồi, không cần tốn Tên Lửa Đẩy nữa!",
+					"You are already right at the 1000M Finish Line — no Rocket Warp needed!",
 					Color3.fromRGB(255, 205, 90)
 				)
 				return
@@ -613,9 +681,11 @@ function MonetizationService.Init()
 			if studioFree then
 				MonetizationService.ExecuteProductReward(player, info.RewardAction)
 			elseif info.Id <= 0 then
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					bannerRemote,
 					player,
 					"Gói sản phẩm này đang chờ cập nhật ID trên Roblox Creator Hub!",
+					"This Developer Product is waiting for Creator Hub ID setup!",
 					Color3.fromRGB(255, 200, 95)
 				)
 			else

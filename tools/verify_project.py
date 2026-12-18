@@ -186,6 +186,38 @@ def main() -> int:
             if not re.fullmatch(r"rbxassetid://\d+", s_val):
                 errors.append(f"GameConfig.SOUNDS.{s_key}: Invalid asset id '{s_val}'")
 
+    # Localization (EN/VI) dictionary coverage sync check
+    loc_code = expected_scripts.get(("ModuleScript", "Localization"), "")
+    mon_code = expected_scripts.get(("ModuleScript", "MonetizationConfig"), "")
+    if not loc_code:
+        errors.append("Localization: Missing src/shared/Localization.luau module")
+    else:
+        biome_m = re.search(r"local\s+BIOME_TITLES\b[^=]*=\s*\{(.*?)\n\}", loc_code, re.S)
+        biome_cnt = len(re.findall(r'\bvi\s*=\s*"', biome_m.group(1))) if biome_m else 0
+        if biome_cnt != 5:
+            errors.append(f"Localization: BIOME_TITLES must define 5 zones (found {biome_cnt})")
+
+        loc_pairs = [
+            ("GameConfig.UPGRADES", gc_code, r"GameConfig\.UPGRADES\s*=\s*\{(.*?)\n\}\s*::", r'Id\s*=\s*"([A-Za-z0-9_]+)"', "UPGRADE_NAMES"),
+            ("GameConfig.FLAME_SKINS", gc_code, r"GameConfig\.FLAME_SKINS\s*=\s*\{(.*?)\n\}\s*::", r'Id\s*=\s*"([A-Za-z0-9_]+)"', "FLAME_SKIN_NAMES"),
+            ("GameConfig.PAINT_THEMES", gc_code, r"GameConfig\.PAINT_THEMES\s*=\s*\{(.*?)\n\}\s*::", r'Id\s*=\s*"([A-Za-z0-9_]+)"', "PAINT_THEME_NAMES"),
+            ("GameConfig.DAILY_QUEST_ORDER", gc_code, r"GameConfig\.DAILY_QUEST_ORDER\s*=\s*\{(.*?)\}", r'"([A-Za-z0-9_]+)"', "DAILY_QUEST_TITLES"),
+            ("GameConfig.ACHIEVEMENT_ORDER", gc_code, r"GameConfig\.ACHIEVEMENT_ORDER\s*=\s*\{(.*?)\}", r'"([A-Za-z0-9_]+)"', "ACHIEVEMENT_TITLES"),
+            ("GameConfig.WEEKLY_CHALLENGES", gc_code, r"GameConfig\.WEEKLY_CHALLENGES\s*=\s*\{(.*?)\n\}\s*::", r'Id\s*=\s*"([A-Za-z0-9_]+)"', "WEEKLY_TITLES"),
+            ("GameConfig.LIVE_TRACK_EVENTS", gc_code, r"GameConfig\.LIVE_TRACK_EVENTS\s*=\s*\{(.*?)\n\}\s*::", r'Id\s*=\s*"([A-Za-z0-9_]+)"', "LIVE_EVENT_TEXTS"),
+            ("MonetizationConfig.GAMEPASSES", mon_code, r"MonetizationConfig\.GAMEPASSES\s*=\s*\{(.*?)\n\}", r"^\t([A-Za-z0-9_]+)\s*=\s*\{", "GAMEPASS_NAMES"),
+        ]
+        for src_label, src_txt, src_pat, id_pat, loc_tbl in loc_pairs:
+            sm = re.search(src_pat, src_txt, re.S)
+            lm = re.search(rf"local\s+{loc_tbl}\b[^=]*=\s*\{{(.*?)\n\}}", loc_code, re.S)
+            if not sm or not lm:
+                errors.append(f"Localization sync: Missing {src_label} or Localization.{loc_tbl}")
+                continue
+            expected_ids = set(re.findall(id_pat, sm.group(1), re.M))
+            loc_ids = set(re.findall(r"^\t([A-Za-z0-9_]+)\s*=\s*\{", lm.group(1), re.M))
+            if expected_ids != loc_ids:
+                errors.append(f"Localization mismatch between {src_label} ({sorted(expected_ids)}) and Localization.{loc_tbl} ({sorted(loc_ids)})")
+
     xml_count = 0
     for fn in sorted(os.listdir(ROOT)):
         if fn.endswith((".rbxlx", ".rbxmx")):

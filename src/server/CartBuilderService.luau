@@ -35,6 +35,7 @@ end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
 local ServerFolder = script.Parent :: Instance
@@ -144,13 +145,7 @@ function CartBuilderService.RefreshEngineerBadge(player: Player)
 		return
 	end
 
-	local rankTitle = "Tân Binh Vẽ Xe"
-	for _, r in ipairs(GameConfig.ENGINEER_RANKS) do
-		if prof.BestMeters >= r.MinBestM then
-			rankTitle = r.Title
-			break
-		end
-	end
+	local rankTitle = Localization.GetRankTitle(prof.BestMeters, Localization.GetPlayerLang(player))
 
 	local gui = head:FindFirstChild("EngineerBadgeGui") :: BillboardGui?
 	if not gui then
@@ -299,12 +294,22 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 			CartBuilderService.RefreshEngineerBadge(player)
 			DataManager.RequestSavePlayer(player)
 
-			local recTag = if isNewRecord then " [KỶ LỤC MỚI!]" else ""
+			local recTagVi = if isNewRecord then " [KỶ LỤC MỚI!]" else ""
+			local recTagEn = if isNewRecord then " [NEW RECORD!]" else ""
 			local odTag = if wasOverdrive then " [OVERDRIVE x1.6]" else ""
-			local prefix = if reasonPrefix then (reasonPrefix .. " ") else ""
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			local prefixVi = if reasonPrefix then (reasonPrefix .. " ") else ""
+			local prefixEn = if reasonPrefix == "Thu hồi về Xưởng:" then "Recalled to Workshop: "
+				elseif reasonPrefix == "Hồi sinh tại Xưởng:" then "Respawned at Workshop: "
+				elseif reasonPrefix == "Chinh phục 1000M:" then "Conquered 1,000M: "
+				elseif reasonPrefix == "Thu hồi xe cũ:" then "Recalled previous cart: "
+				elseif reasonPrefix == "Rơi xuống vực cầu gãy!" then "Fell into the abyss! "
+				elseif reasonPrefix then "Run ended: "
+				else ""
+			Localization.SendBanner(
+				RemotesInit.GetEvent("GameBannerAlert"),
 				player,
-				string.format("%sĐạt %dM%s%s! Thu hoạch +%d Ốc Vít Vàng! Vẽ cải tiến xe và phóng tiếp nào!", prefix, meters, odTag, recTag, granted),
+				string.format("%sĐạt %dM%s%s! Thu hoạch +%d Ốc Vít Vàng! Vẽ cải tiến xe và phóng tiếp nào!", prefixVi, meters, odTag, recTagVi, granted),
+				string.format("%sReached %dM%s%s! Earned +%d Gold Bolts! Upgrade your cart & launch again!", prefixEn, meters, odTag, recTagEn, granted),
 				if wasOverdrive then Color3.fromRGB(255, 130, 85) else Color3.fromRGB(255, 220, 85)
 			)
 		end
@@ -1411,16 +1416,20 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	AnalyticsTracker.LogOnboardingStep(player, 2, "FirstCartLaunched")
 	local launchQuest = GameConfig.DAILY_QUESTS.LaunchCarts3
 	if launchQuest and DataManager.AdvanceDailyQuest(player, launchQuest.Id, 1, launchQuest.Target, false) then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			RemotesInit.GetEvent("GameBannerAlert"),
 			player,
-			string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", launchQuest.Title, launchQuest.RewardBolts),
+			string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetDailyQuestTitle(launchQuest.Id, "vi"), launchQuest.RewardBolts),
+			string.format("DAILY QUEST COMPLETE: [%s]! Open UPGRADES for +%d Bolts!", Localization.GetDailyQuestTitle(launchQuest.Id, "en"), launchQuest.RewardBolts),
 			Color3.fromRGB(115, 250, 165)
 		)
 	end
 	if overdriveMode then
-		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		Localization.SendBanner(
+			RemotesInit.GetEvent("GameBannerAlert"),
 			player,
 			"CHẾ ĐỘ SIÊU KHÓ [OVERDRIVE x1.6 VÍT] ĐÃ KÍCH HOẠT! Sát thương x1.65 & toàn bộ Ốc Vít nhân x1.6!",
+			"HARDCORE [OVERDRIVE x1.6 BOLTS] ACTIVATED! 1.65x hazard damage & 1.6x ALL Bolt rewards!",
 			Color3.fromRGB(255, 105, 65)
 		)
 	end
@@ -1444,9 +1453,11 @@ function CartBuilderService.SetNitroState(player: Player, active: boolean)
 	if active and #st.ThrusterParts == 0 then
 		if not lastNitroAlertClock[player] or (now - lastNitroAlertClock[player]) >= 0.8 then
 			lastNitroAlertClock[player] = now
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				RemotesInit.GetEvent("GameBannerAlert"),
 				player,
 				"Xe này chưa gắn [Ống Phóng Nitro]! Mở Bảng Vẽ [B] chọn cọ Đỏ gắn thêm đuôi tên lửa nhé!",
+				"No [Nitro Thruster] attached! Open Draw Board [B] and add red Nitro blocks!",
 				Color3.fromRGB(255, 175, 80)
 			)
 		end
@@ -1456,28 +1467,33 @@ function CartBuilderService.SetNitroState(player: Player, active: boolean)
 end
 
 function CartBuilderService.FlipActiveCart(player: Player): (boolean, string)
+	local lang = Localization.GetPlayerLang(player)
 	local st = activeCarts[player]
 	if not st or not st.Seat.Parent then
-		return false, "Bạn chưa xuất xưởng xe nào để dựng thẳng!"
+		return false, Localization.Pick(lang, "Bạn chưa xuất xưởng xe nào để dựng thẳng!", "Launch a cart first before flipping!")
 	end
 	if st.Seat.Occupant == nil then
-		return false, "Hãy ngồi lên ghế lái để dùng nút Lật Xe [G]!"
+		return false, Localization.Pick(lang, "Hãy ngồi lên ghế lái để dùng nút Lật Xe [G]!", "Sit in the driver seat to use Flip Cart [G]!")
 	end
 	if st.Finished1000M then
-		return false, "Xe của bạn đã cán đích 1,000M rồi!"
+		return false, Localization.Pick(lang, "Xe của bạn đã cán đích 1,000M rồi!", "Your cart already finished 1,000M!")
 	end
 	local now = os.clock()
 	local remain = GameConfig.FLIP_COOLDOWN_SEC - (now - st.LastFlipClock)
 	if remain > 0.05 then
-		return false, string.format("Lật Xe đang hồi chiêu! Thử lại sau %.1fs.", remain)
+		return false, Localization.Pick(
+			lang,
+			string.format("Lật Xe đang hồi chiêu! Thử lại sau %.1fs.", remain),
+			string.format("Flip Cart on cooldown! Ready in %.1fs.", remain)
+		)
 	end
 	local pos = st.Seat.Position
 	local curVel = st.Seat.AssemblyLinearVelocity
 	if pos.Y < -1.5 or pos.Z > (GameConfig.TRACK_START_Z + 65) then
-		return false, "Xe đã rơi khỏi mặt đường, không thể dựng thẳng!"
+		return false, Localization.Pick(lang, "Xe đã rơi khỏi mặt đường, không thể dựng thẳng!", "Cart already fell off the track — cannot flip!")
 	end
 	if pos.Y > 48 or math.abs(curVel.Y) > 14 then
-		return false, "Xe đang bay/rơi trên không, hãy đợi chạm đường rồi dựng thẳng!"
+		return false, Localization.Pick(lang, "Xe đang bay/rơi trên không, hãy đợi chạm đường rồi dựng thẳng!", "Cart is airborne — wait until grounded to flip!")
 	end
 
 	-- Giữ nguyên tuyệt đối X và Z, chỉ nâng nhẹ +4.2 studs & hướng thẳng -Z (chống lợi dụng nhảy vượt quãng đường!)
@@ -1497,19 +1513,20 @@ function CartBuilderService.FlipActiveCart(player: Player): (boolean, string)
 		buildSnd.PlaybackSpeed = 1.35
 		buildSnd:Play()
 	end
-	return true, "Đã dựng thẳng xe! (Hồi chiêu 5s)"
+	return true, Localization.Pick(lang, "Đã dựng thẳng xe! (Hồi chiêu 5s)", "Cart flipped upright! (5s cooldown)")
 end
 
 function CartBuilderService.TriggerSpringJump(player: Player): (boolean, string)
+	local lang = Localization.GetPlayerLang(player)
 	local st = activeCarts[player]
 	if not st or not st.Seat.Parent then
-		return false, "Bạn chưa xuất xưởng xe nào!"
+		return false, Localization.Pick(lang, "Bạn chưa xuất xưởng xe nào!", "Launch a cart first!")
 	end
 	if st.Seat.Occupant == nil then
-		return false, "Hãy ngồi lên ghế lái để kích hoạt Lò Xo Nhảy [E]!"
+		return false, Localization.Pick(lang, "Hãy ngồi lên ghế lái để kích hoạt Lò Xo Nhảy [E]!", "Sit in the driver seat to trigger Spring Jump [E]!")
 	end
 	if st.Finished1000M then
-		return false, "Xe của bạn đã cán đích 1,000M rồi!"
+		return false, Localization.Pick(lang, "Xe của bạn đã cán đích 1,000M rồi!", "Your cart already finished 1,000M!")
 	end
 
 	local intactSprings = 0
@@ -1519,19 +1536,27 @@ function CartBuilderService.TriggerSpringJump(player: Player): (boolean, string)
 		end
 	end
 	if intactSprings <= 0 then
-		return false, "Xe không có Khối Lò Xo Nhảy [⬆] còn nguyên! Vẽ thêm cọ 8 trong Bảng Vẽ [B]!"
+		return false, Localization.Pick(
+			lang,
+			"Xe không có Khối Lò Xo Nhảy [⬆] còn nguyên! Vẽ thêm cọ 8 trong Bảng Vẽ [B]!",
+			"No intact Spring Blocks [⬆]! Add Brush #8 in Draw Board [B]!"
+		)
 	end
 
 	local now = os.clock()
 	local remain = GameConfig.VEHICLE.SpringJumpCooldownSec - (now - st.LastSpringJumpClock)
 	if remain > 0.05 then
-		return false, string.format("Lò Xo đang nạp nén! Thử lại sau %.1fs.", remain)
+		return false, Localization.Pick(
+			lang,
+			string.format("Lò Xo đang nạp nén! Thử lại sau %.1fs.", remain),
+			string.format("Springs recharging! Ready in %.1fs.", remain)
+		)
 	end
 
 	local pos = st.Seat.Position
 	local curVel = st.Seat.AssemblyLinearVelocity
 	if pos.Y < -1.5 or pos.Y > 44 or math.abs(curVel.Y) > 12 then
-		return false, "Chạm mặt đường để nạp lại Lò Xo Nhảy!"
+		return false, Localization.Pick(lang, "Chạm mặt đường để nạp lại Lò Xo Nhảy!", "Land on the track to recharge Spring Jump!")
 	end
 
 	local upVel = math.min(60, GameConfig.VEHICLE.SpringBaseUpVelocity + intactSprings * GameConfig.VEHICLE.SpringExtraUpPerBlock)
@@ -2077,28 +2102,37 @@ function CartBuilderService.StepAll(dt: number)
 							end
 
 							local comboTag = if st.AirComboCount >= 2 then string.format(" [COMBO x%d!]", st.AirComboCount) else ""
-							local magnetTag = if intactMagnets > 0 then " [NAM CHÂM!]" else ""
-							local eventTag = if liveEventId == "DoubleSkyRings" then " [x2 SỰ KIỆN!]" else ""
+							local magnetTagVi = if intactMagnets > 0 then " [NAM CHÂM!]" else ""
+							local magnetTagEn = if intactMagnets > 0 then " [MAGNET!]" else ""
+							local eventTagVi = if liveEventId == "DoubleSkyRings" then " [x2 SỰ KIỆN!]" else ""
+							local eventTagEn = if liveEventId == "DoubleSkyRings" then " [x2 EVENT!]" else ""
 							local odTag = if st.IsOverdrive then " [x1.6 OD!]" else ""
-							RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+							local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
+							Localization.SendBanner(
+								bannerRemote,
 								player,
-								string.format("VÒNG THƯỞNG%s%s%s%s! Nhận ngay +%d Ốc Vít Vàng!", comboTag, magnetTag, eventTag, odTag, granted),
+								string.format("VÒNG THƯỞNG%s%s%s%s! Nhận ngay +%d Ốc Vít Vàng!", comboTag, magnetTagVi, eventTagVi, odTag, granted),
+								string.format("SKY RING%s%s%s%s! Earned +%d Gold Bolts!", comboTag, magnetTagEn, eventTagEn, odTag, granted),
 								if st.AirComboCount >= 3 then Color3.fromRGB(115, 255, 225) else Color3.fromRGB(255, 225, 65)
 							)
 							local ringQuest = GameConfig.DAILY_QUESTS.CollectRings2
 							if ringQuest and DataManager.AdvanceDailyQuest(player, ringQuest.Id, 1, ringQuest.Target, false) then
-								RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+								Localization.SendBanner(
+									bannerRemote,
 									player,
-									string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", ringQuest.Title, ringQuest.RewardBolts),
+									string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetDailyQuestTitle(ringQuest.Id, "vi"), ringQuest.RewardBolts),
+									string.format("DAILY QUEST COMPLETE: [%s]! Open UPGRADES for +%d Bolts!", Localization.GetDailyQuestTitle(ringQuest.Id, "en"), ringQuest.RewardBolts),
 									Color3.fromRGB(115, 250, 165)
 								)
 							end
 							if totalRingsNow == 10 then
 								local ringAch = GameConfig.ACHIEVEMENTS.RingCollector10
 								if ringAch then
-									RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+									Localization.SendBanner(
+										bannerRemote,
 										player,
-										string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", ringAch.Title, ringAch.RewardBolts),
+										string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetAchievementTitle(ringAch.Id, "vi"), ringAch.RewardBolts),
+										string.format("ACHIEVEMENT UNLOCKED [%s]! Open UPGRADES for +%d Bolts!", Localization.GetAchievementTitle(ringAch.Id, "en"), ringAch.RewardBolts),
 										Color3.fromRGB(255, 225, 75)
 									)
 								end
@@ -2154,9 +2188,11 @@ function CartBuilderService.StepAll(dt: number)
 								chime:Play()
 							end
 							local comboGateTag = if st.AirComboCount >= 2 then string.format(" [COMBO x%d!]", st.AirComboCount) else ""
-							RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+							Localization.SendBanner(
+								RemotesInit.GetEvent("GameBannerAlert"),
 								player,
 								string.format("CỔNG BAY KHÔNG TRUNG%s! Đẩy siêu tốc, hồi +35%% Nitro & +%d Ốc Vít!", comboGateTag, granted),
+								string.format("AIR BOOST GATE%s! Super boost, +35%% Nitro & +%d Gold Bolts!", comboGateTag, granted),
 								Color3.fromRGB(95, 255, 205)
 							)
 						end
@@ -2183,9 +2219,11 @@ function CartBuilderService.StepAll(dt: number)
 			st.ReportedWeeklyVal = weeklyCandidate
 			if DataManager.AdvanceWeeklyChallenge(player, weeklyCandidate, activeWeekly.Target) then
 				DataManager.RequestSavePlayer(player)
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					RemotesInit.GetEvent("GameBannerAlert"),
 					player,
-					string.format("HOÀN THÀNH THỬ THÁCH TUẦN [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", activeWeekly.Title, activeWeekly.RewardBolts),
+					string.format("HOÀN THÀNH THỬ THÁCH TUẦN [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetWeeklyTitle(activeWeekly.Id, "vi"), activeWeekly.RewardBolts),
+					string.format("WEEKLY CHALLENGE DONE [%s]! Open UPGRADES for +%d Bolts!", Localization.GetWeeklyTitle(activeWeekly.Id, "en"), activeWeekly.RewardBolts),
 					Color3.fromRGB(115, 245, 255)
 				)
 			end
@@ -2197,9 +2235,11 @@ function CartBuilderService.StepAll(dt: number)
 				chime.PlaybackSpeed = 1.55
 				chime:Play()
 			end
-			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			Localization.SendBanner(
+				RemotesInit.GetEvent("GameBannerAlert"),
 				player,
 				string.format("PHÁ KỶ LỤC CÁ NHÂN! Vượt mốc cũ %dM! Giữ vững tay lái tiến về 1000M!", st.PersonalBestAtLaunch),
+				string.format("NEW PERSONAL BEST! Passed %dM! Keep pushing to 1,000M!", st.PersonalBestAtLaunch),
 				Color3.fromRGB(95, 250, 165)
 			)
 		end
@@ -2211,9 +2251,11 @@ function CartBuilderService.StepAll(dt: number)
 			local distQuest = GameConfig.DAILY_QUESTS.Reach400M
 			if distQuest and DataManager.AdvanceDailyQuest(player, distQuest.Id, math.floor(curMeters), distQuest.Target, true) then
 				DataManager.RequestSavePlayer(player)
-				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				Localization.SendBanner(
+					RemotesInit.GetEvent("GameBannerAlert"),
 					player,
-					string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", distQuest.Title, distQuest.RewardBolts),
+					string.format("HOÀN THÀNH NHIỆM VỤ NGÀY: [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetDailyQuestTitle(distQuest.Id, "vi"), distQuest.RewardBolts),
+					string.format("DAILY QUEST COMPLETE: [%s]! Open UPGRADES for +%d Bolts!", Localization.GetDailyQuestTitle(distQuest.Id, "en"), distQuest.RewardBolts),
 					Color3.fromRGB(115, 250, 165)
 				)
 			end
@@ -2226,9 +2268,11 @@ function CartBuilderService.StepAll(dt: number)
 				DataManager.RequestSavePlayer(player)
 				local odAch = GameConfig.ACHIEVEMENTS.OverdriveSurvivor
 				if odAch then
-					RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+					Localization.SendBanner(
+						RemotesInit.GetEvent("GameBannerAlert"),
 						player,
-						string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", odAch.Title, odAch.RewardBolts),
+						string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", Localization.GetAchievementTitle(odAch.Id, "vi"), odAch.RewardBolts),
+						string.format("ACHIEVEMENT UNLOCKED [%s]! Open UPGRADES for +%d Bolts!", Localization.GetAchievementTitle(odAch.Id, "en"), odAch.RewardBolts),
 						Color3.fromRGB(255, 130, 75)
 					)
 				end
@@ -2265,15 +2309,26 @@ function CartBuilderService.StepAll(dt: number)
 			CartBuilderService.RefreshEngineerBadge(player)
 			DataManager.RequestSavePlayer(player)
 
-			local timeTag = if st.UsedRocketWarp
+			local timeTagVi = if st.UsedRocketWarp
 				then string.format(" (%.1fs - Dùng Warp)", finishElapsed)
 				elseif st.IsNewSpeedrunRecord then string.format(" [KỶ LỤC SPEEDRUN: %.2fs!]", finishElapsed)
 				else string.format(" (%.2fs)", finishElapsed)
-			RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+			local timeTagEn = if st.UsedRocketWarp
+				then string.format(" (%.1fs - Warp)", finishElapsed)
+				elseif st.IsNewSpeedrunRecord then string.format(" [NEW SPEEDRUN: %.2fs!]", finishElapsed)
+				else string.format(" (%.2fs)", finishElapsed)
+			Localization.BroadcastBanner(
+				RemotesInit.GetEvent("GameBannerAlert"),
 				string.format(
 					"KỲ TÍCH! Xe tự vẽ của %s đã chinh phục ĐÀI VINH QUANG 1000M%s! (+%d Ốc Vít Vàng!)",
 					player.DisplayName,
-					timeTag,
+					timeTagVi,
+					jackpot
+				),
+				string.format(
+					"VICTORY! %s's custom cart conquered the 1,000M PODIUM%s! (+%d Gold Bolts!)",
+					player.DisplayName,
+					timeTagEn,
 					jackpot
 				),
 				Color3.fromRGB(90, 250, 140)

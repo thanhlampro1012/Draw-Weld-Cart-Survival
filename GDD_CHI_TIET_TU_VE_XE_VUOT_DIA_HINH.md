@@ -1,4 +1,4 @@
-# GAME DESIGN DOCUMENT (GDD — Update 3.0 — Front-Page Edition): TỰ VẼ & ĐÓNG XE VƯỢT ĐỊA HÌNH TỬ THẦN (*DRAW & WELD CART SURVIVAL*)
+# GAME DESIGN DOCUMENT (GDD — Update 3.1 — Global EN/VI Edition): TỰ VẼ & ĐÓNG XE VƯỢT ĐỊA HÌNH TỬ THẦN (*DRAW & WELD CART SURVIVAL*)
 
 ## 1. Vòng Lặp Cốt Lõi & Thuật Toán Giữ Chân (`D1–D28 Retention` & Moments)
 - **Thể loại:** Vẽ thiết kế 2D biến thành xe vật lý 3D vượt địa hình phá hủy (*2D-to-3D Draw & Destructible Vehicle Survival*, 1–8 người chơi cùng xưởng).
@@ -29,10 +29,10 @@
 - **Nâng cấp F2P bằng Ốc Vít Vàng:** `Khung Thép Gia Cường 90 HP` (`160`), `Bình Mực Lớn 24 Khối` (`200`), `Động Cơ Phản Lực Cấp 2 +35% Nitro` (`250`), `Mở Rộng Gara Khe 4` (`450`).
 - **Màu Lửa Nitro F2P (`FLAME_SKINS`):** `ClassicOrange` (Miễn phí), `PlasmaBlue` (`180`), `VoidPurple` (`340`), `EmeraldJet` (`520`).
 - **Sơn Khung Xe F2P (`PAINT_THEMES`):** `DefaultMaterial` (Miễn phí), `CyberCyan` (`220`), `CrimsonRacer` (`380`), `ObsidianNeon` (`620`), `SolarGold` (`850`), `PlasmaEmerald` (`980`) — giữ nguyên HP & vật liệu Gỗ/Thép/Titan, đồng bộ Hologram 3D & Damage Visuals.
-- **Giftcode tích hợp sẵn (1 lần/tài khoản):** `DRAW1000` (`+120`), `TITANCART` (`+90`), `ICE100` (`+100`), `TURBO25` (`+100`), `SPRING28` (`+110`), `FRONT30` (`+150`).
+- **Giftcode tích hợp sẵn (1 lần/tài khoản):** `DRAW1000` (`+120`), `TITANCART` (`+90`), `ICE100` (`+100`), `TURBO25` (`+100`), `SPRING28` (`+110`), `FRONT30` (`+150`), `GLOBAL31` (`+120`).
 - **3 Gamepasses:** `TitaniumBlueprintVIP` (`160 HP + 36 Khối + Khe 4 + Tên Vàng`, `149 R$`), `DoubleBoltsPass` (`x2 Ốc Vít Vàng`, `129 R$`), `MonsterWheelsPass` (`Bánh Xe Địa Hình Khổng Lồ`, `99 R$`).
 - **3 Developer Products:** `MidRunFullRepairNitro` (`29 R$`), `SuperRocketWarp +150M` (`39 R$`), `BoltPack300` (`89 R$`).
 
-## 4. Kiến Trúc Kỹ Thuật & Kiểm Định Chất Lượng (Update 3.0)
-- **11 Module Luau `--!strict` & 18 `RemoteEvents`** ánh xạ chuẩn qua `default.project.json`, đồng bộ 1 chạm bằng `python tools/build_release.py` (`sourcemap.json`, `.rbxlx`, `.rbxmx`, `verify_project.py`, `selftest_game.py`, `selene src`) và chuyển phát hành `LIVE` 1 chạm bằng `python tools/switch_live.py`.
+## 4. Kiến Trúc Kỹ Thuật & Kiểm Định Chất Lượng (Update 3.1)
+- **12 Module Luau `--!strict` (gồm `Localization.luau` song ngữ tự động EN/VI + chuyển `VI ↔ EN` 1 chạm) & 18 `RemoteEvents`** ánh xạ chuẩn qua `default.project.json`, đồng bộ 1 chạm bằng `python tools/build_release.py` (`sourcemap.json`, `.rbxlx`, `.rbxmx`, `verify_project.py`, `selftest_game.py`, `selene src`) và chuyển phát hành `LIVE` 1 chạm bằng `python tools/switch_live.py`.
 - **Chống phá đám, Đua Nhóm & Bảo Mật Server-Authoritative:** `PhysicsService` `"PlayerCarts"` (không va chạm giữa các xe) kết hợp **Đua Nước Rút Phòng (`Room Sprint`)**, **Lật Xe Nhanh `[G]/L1`** (`5s` cooldown, khóa X/Z & chống lật giữa vực), **Hút Gió Đua Nhóm (`Slipstream Drafting`)** đẩy tốc & sạc Nitro `x1.4` khi bám đuôi `8..38 studs`, hỗ trợ **Tay Cầm Console**, `SetNetworkOwner` theo sự kiện `Occupant`, Anti-Speedhack `235 studs/s` giữ làn `X/Y`, lưu DataStore bất đồng bộ không chặn `Heartbeat`, lọc chống DoS `MAX_RAW_PAYLOAD_ENTRIES = 96`, `ProcessReceipt` idempotent lưu trong `DataStore`, và đo phễu tân thủ 4 bước + dòng kinh tế qua `AnalyticsService`.
