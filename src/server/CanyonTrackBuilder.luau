@@ -39,6 +39,7 @@ export type ChampionShowcaseInfo = {
 	MaterialEnum: Enum.Material,
 	HasMonsterWheels: boolean,
 	Blueprint: { { number } },
+	LikesCount: number?,
 	Digest: string,
 }
 
@@ -658,7 +659,9 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 	if signLbl then
 		local vipPrefix = if info.IsVIP then "[VIP] " else ""
 		local spdSuffix = if info.BestFinishTimeSec > 0 then string.format(" | ⚡%.1fs", info.BestFinishTimeSec) else ""
-		signLbl.Text = string.format("QUÁN QUÂN: %s%s\n%dM%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix)
+		local likesVal = math.floor(info.LikesCount or 0)
+		local likeSuffix = if likesVal > 0 then string.format(" | ♥%d", likesVal) else ""
+		signLbl.Text = string.format("QUÁN QUÂN: %s%s\n%dM%s%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix, likeSuffix)
 		signLbl.TextColor3 = if info.IsVIP then Color3.fromRGB(255, 225, 75) else Color3.fromRGB(130, 240, 255)
 	end
 
@@ -719,6 +722,8 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 				addReplicaPart("RepMagnet", Vector3.new(width * 0.72, cellS * 0.92, cellS * 0.92), CFrame.new(lPos), Color3.fromRGB(205, 65, 225), Enum.Material.Neon, nil)
 			elseif t == GameConfig.CELL_TYPES.BumperBlock then
 				addReplicaPart("RepBumper", Vector3.new(width, cellS * 1.04, cellS * 1.06), CFrame.new(lPos), Color3.fromRGB(225, 135, 45), Enum.Material.DiamondPlate, nil)
+			elseif t == GameConfig.CELL_TYPES.SpringBlock then
+				addReplicaPart("RepSpring", Vector3.new(width * 0.72, cellS * 0.94, cellS * 0.94), CFrame.new(lPos), Color3.fromRGB(165, 245, 75), Enum.Material.Neon, nil)
 			elseif t == GameConfig.CELL_TYPES.GliderWing then
 				local wingSpan = 4.2 * scale
 				for _, side in ipairs({ -1, 1 }) do
@@ -866,16 +871,469 @@ function CanyonTrackBuilder.UpdateWorkshopLeaderboard(entries: { LeaderboardRowE
 end
 
 function CanyonTrackBuilder.SetupLighting()
-	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(95, 108, 125)
-	Lighting.OutdoorAmbient = Color3.fromRGB(125, 138, 155)
+	Lighting.ClockTime = 14.2
+	Lighting.Brightness = 2.45
+	Lighting.Ambient = Color3.fromRGB(98, 114, 134)
+	Lighting.OutdoorAmbient = Color3.fromRGB(132, 148, 168)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 246, 228)
+	Lighting.EnvironmentDiffuseScale = 0.65
+	Lighting.EnvironmentSpecularScale = 0.85
 	Lighting.GlobalShadows = true
 
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	atmo.Density = 0.22
-	atmo.Color = Color3.fromRGB(190, 220, 250)
+	atmo.Offset = 0.2
+	atmo.Glare = 0.35
+	atmo.Haze = 1.6
+	atmo.Color = Color3.fromRGB(190, 225, 255)
+	atmo.Decay = Color3.fromRGB(130, 165, 210)
 	atmo.Parent = Lighting
+
+	local sky = Lighting:FindFirstChild("CanyonSky") :: Sky?
+	if not sky then
+		sky = Instance.new("Sky")
+		if sky then
+			sky.Name = "CanyonSky"
+			sky.SunAngularSize = 18
+			sky.StarCount = 1200
+			sky.Parent = Lighting
+		end
+	end
+
+	local sunRays = Lighting:FindFirstChild("CanyonSunRays") :: SunRaysEffect?
+	if not sunRays then
+		sunRays = Instance.new("SunRaysEffect")
+		if sunRays then
+			sunRays.Name = "CanyonSunRays"
+			sunRays.Intensity = 0.08
+			sunRays.Spread = 0.65
+			sunRays.Parent = Lighting
+		end
+	end
+end
+
+local function makeScenicPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	col: Color3,
+	mat: Enum.Material,
+	transparency: number?,
+	shape: Enum.PartType?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	if shape then
+		p.Shape = shape
+	end
+	p.Color = col
+	p.Material = mat
+	if transparency then
+		p.Transparency = transparency
+	end
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function attachArchSign(beam: Part, title: string, accent: Color3)
+	local sGui = Instance.new("SurfaceGui")
+	sGui.Name = "ArchBannerGui"
+	sGui.Face = Enum.NormalId.Back
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 24
+	sGui.LightInfluence = 0.15
+	sGui.Parent = beam
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(14, 20, 32)
+	bg.BackgroundTransparency = 0.12
+	bg.BorderSizePixel = 0
+	bg.Parent = sGui
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 1, -8)
+	lbl.Position = UDim2.fromOffset(8, 4)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextScaled = true
+	lbl.TextColor3 = accent
+	lbl.Text = title
+	lbl.Parent = bg
+end
+
+-- Update 3.0: Cảnh quan 3D 5 Quần Xã, Cổng Vòm Xưởng & 5 Cổng Mốc Khổng Lồ (100% ngoài biên |X|>=29 hoặc trên cao Y>=19, 0 ảnh hưởng va chạm!)
+local function populateScenicEnvironment(world: Folder)
+	if world:FindFirstChild("ScenicProps") then
+		return
+	end
+	local scenicFolder = Instance.new("Folder")
+	scenicFolder.Name = "ScenicProps"
+	scenicFolder.Parent = world
+
+	-- A. Cổng Vòm Xuất Phát Xưởng Đỉnh Đồi (Z = +5.5) + 2 Tháp Đèn Pha + Vạch An Toàn
+	for _, side in ipairs({ -1, 1 }) do
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopArchPillar",
+			Vector3.new(3.6, 26, 4.2),
+			CFrame.new(side * 29.5, 29, 5.5),
+			Color3.fromRGB(54, 64, 82),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopArchGlow",
+			Vector3.new(0.8, 22, 1.0),
+			CFrame.new(side * 27.6, 29, 5.5),
+			Color3.fromRGB(75, 225, 255),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+		-- Tháp đèn pha rọi xưởng tại Z = +42
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopLightTower",
+			Vector3.new(2.2, 19, 2.2),
+			CFrame.new(side * 29.2, 27.5, 42),
+			Color3.fromRGB(62, 70, 84),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		local lampHead = makeScenicPart(
+			scenicFolder,
+			"WorkshopLampHead",
+			Vector3.new(3.2, 1.8, 5.4),
+			CFrame.new(side * 27.8, 36.8, 42),
+			Color3.fromRGB(255, 245, 205),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+		local ptLight = Instance.new("PointLight")
+		ptLight.Color = Color3.fromRGB(255, 245, 220)
+		ptLight.Brightness = 1.4
+		ptLight.Range = 54
+		ptLight.Parent = lampHead
+	end
+	local startBeam = makeScenicPart(
+		scenicFolder,
+		"WorkshopLaunchArchBeam",
+		Vector3.new(63, 4.4, 4.4),
+		CFrame.new(0, 41.2, 5.5),
+		Color3.fromRGB(36, 46, 66),
+		Enum.Material.Metal,
+		nil,
+		nil
+	)
+	attachArchSign(startBeam, "DRAW & WELD CANYON 1,000M — PHÓNG XUỐNG THUNG LŨNG!", Color3.fromRGB(110, 240, 255))
+
+	-- Vạch sọc an toàn Vàng-Đen dọc mép dốc phóng Xưởng
+	for stripe = -5, 5 do
+		makeScenicPart(
+			scenicFolder,
+			"LaunchEdgeStripe",
+			Vector3.new(4.2, 0.14, 1.8),
+			CFrame.new(stripe * 4.8, 18.08, 6.2),
+			if stripe % 2 == 0 then Color3.fromRGB(245, 195, 45) else Color3.fromRGB(32, 36, 44),
+			Enum.Material.SmoothPlastic,
+			nil,
+			nil
+		)
+	end
+
+	-- B. Khung Trụ Thép & Bảng SurfaceGui Rực Rỡ Cho 5 Cổng Mốc (200M / 400M / 600M / 800M / 1,000M)
+	local gateSpecs = {
+		{ M = 200, Title = "200M — KHU 2: CẦU GÃY VỰC SÂU (ĐỆM XANH + NITRO!)", Color = Color3.fromRGB(75, 230, 255) },
+		{ M = 400, Title = "400M — KHU 3: TRỤC NGHIỀN & ĐƯỜNG TẮT BĂNG BÊN PHẢI!", Color = Color3.fromRGB(175, 130, 255) },
+		{ M = 600, Title = "600M — KHU 4: KHE DUNG NHAM & 2 CỔNG BAY LÀN GIỮA!", Color = Color3.fromRGB(255, 118, 52) },
+		{ M = 800, Title = "800M — KHU 5: ĐẠI LỘ NƯỚC RÚT VỀ ĐÀI VINH QUANG!", Color = Color3.fromRGB(255, 220, 72) },
+		{ M = 1000, Title = "★ 1,000M — ĐÀI VINH QUANG KỸ SƯ CHẾ TẠO XE! ★", Color = Color3.fromRGB(95, 255, 155) },
+	}
+	for _, g in ipairs(gateSpecs) do
+		local gz = -g.M * GameConfig.STUDS_PER_METER
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"MilestonePillar_" .. tostring(g.M),
+				Vector3.new(3.4, 26, 3.8),
+				CFrame.new(side * 29.4, 11, gz),
+				Color3.fromRGB(48, 56, 72),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"MilestoneGlow_" .. tostring(g.M),
+				Vector3.new(0.85, 22, 1.0),
+				CFrame.new(side * 27.6, 11, gz),
+				g.Color,
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+		local signBeam = makeScenicPart(
+			scenicFolder,
+			"MilestoneSignBeam_" .. tostring(g.M),
+			Vector3.new(58, 3.8, 2.2),
+			CFrame.new(0, 20.6, gz),
+			Color3.fromRGB(28, 36, 52),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		attachArchSign(signBeam, g.Title, g.Color)
+	end
+
+	-- Vòm Cúp Hoàng Kim Khổng Lồ đứng thẳng (xoay Z 90° chuẩn trục Cylinder Roblox!) ngay sau Vạch Đích 1,000M (Z = -3026)
+	makeScenicPart(
+		scenicFolder,
+		"VictoryTrophyBase",
+		Vector3.new(18, 4, 10),
+		CFrame.new(0, 20, -3026),
+		Color3.fromRGB(42, 52, 68),
+		Enum.Material.Metal,
+		nil,
+		nil
+	)
+	makeScenicPart(
+		scenicFolder,
+		"VictoryTrophyCup",
+		Vector3.new(11, 8.5, 8.5),
+		CFrame.new(0, 27.5, -3026) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 212, 60),
+		Enum.Material.Neon,
+		nil,
+		Enum.PartType.Cylinder
+	)
+
+	-- C. Cảnh Quan 2 Bên Hẻm Núi 5 Quần Xã (Tất cả nằm ngoài |X| >= 30.5 tạo chiều sâu tốc độ siêu mượt!)
+	-- Khu 1 (0-200M): Vách đá sa thạch xếp tầng + Cụm cây thông + Cọc đèn dẫn đường
+	for i = 1, 8 do
+		local zPos = -65 - (i - 1) * 68
+		for _, side in ipairs({ -1, 1 }) do
+			local rockH = 26 + ((i * 7 + (if side > 0 then 5 else 0)) % 22)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1Mesa_" .. tostring(i),
+				Vector3.new(16, rockH, 24),
+				CFrame.new(side * 40, rockH * 0.5 - 4, zPos),
+				Color3.fromRGB(168, 106, 70),
+				Enum.Material.Sandstone,
+				nil,
+				nil
+			)
+			-- Cây thông 2 tầng trên đỉnh vách đá
+			local treeY = rockH - 4
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineTrunk",
+				Vector3.new(2.2, 6, 2.2),
+				CFrame.new(side * 37, treeY + 3, zPos),
+				Color3.fromRGB(98, 66, 44),
+				Enum.Material.Wood,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineCrown1",
+				Vector3.new(9, 6.5, 9),
+				CFrame.new(side * 37, treeY + 8, zPos),
+				Color3.fromRGB(48, 128, 70),
+				Enum.Material.Grass,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineCrown2",
+				Vector3.new(6, 5.5, 6),
+				CFrame.new(side * 37, treeY + 13.5, zPos),
+				Color3.fromRGB(62, 152, 84),
+				Enum.Material.Grass,
+				nil,
+				nil
+			)
+			-- Cọc đèn dẫn hướng trên tường hẻm núi
+			makeScenicPart(
+				scenicFolder,
+				"Zone1GuideLight",
+				Vector3.new(1.4, 3.2, 1.4),
+				CFrame.new(side * 28.5, 21.6, zPos),
+				Color3.fromRGB(255, 200, 75),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
+
+	-- Khu 2 (200-400M): Trụ cầu treo khổng lồ cắm sâu xuống vực + dây cáp kim loại
+	for i = 1, 6 do
+		local zPos = -645 - (i - 1) * 95
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone2BridgeTower_" .. tostring(i),
+				Vector3.new(4.2, 82, 4.6),
+				CFrame.new(side * 31.2, -13, zPos),
+				Color3.fromRGB(74, 86, 104),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone2TowerBeacon",
+				Vector3.new(2.2, 2.2, 2.2),
+				CFrame.new(side * 31.2, 29.2, zPos),
+				Color3.fromRGB(85, 235, 255),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+			-- Cáp treo nghiêng từ đỉnh tháp cầu xuống mép cầu
+			makeScenicPart(
+				scenicFolder,
+				"Zone2BridgeCable",
+				Vector3.new(0.6, 0.6, 46),
+				CFrame.new(side * 30.2, 14.5, zPos - 20) * CFrame.Angles(math.rad(-32), 0, 0),
+				Color3.fromRGB(165, 185, 205),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+		end
+	end
+
+	-- Khu 3 (400-600M): Thạch nhũ băng khổng lồ bên phải (dẫn mắt Đường Tắt Băng) & trụ đá thép bên trái
+	for i = 1, 7 do
+		local zPos = -1245 - (i - 1) * 78
+		local iceH = 22 + (i % 3) * 8
+		makeScenicPart(
+			scenicFolder,
+			"Zone3IceSpire_" .. tostring(i),
+			Vector3.new(6.5, iceH, 7.5),
+			CFrame.new(35.5, iceH * 0.5 + 2, zPos) * CFrame.Angles(0, 0, math.rad(-14)),
+			Color3.fromRGB(120, 235, 255),
+			Enum.Material.Neon,
+			0.18,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone3IceOuter_" .. tostring(i),
+			Vector3.new(12, iceH + 10, 14),
+			CFrame.new(44, iceH * 0.5, zPos + 12),
+			Color3.fromRGB(185, 238, 255),
+			Enum.Material.Ice,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone3LeftCrag_" .. tostring(i),
+			Vector3.new(14, 30 + (i % 4) * 6, 18),
+			CFrame.new(-39, 12, zPos),
+			Color3.fromRGB(78, 76, 88),
+			Enum.Material.Slate,
+			nil,
+			nil
+		)
+	end
+
+	-- Khu 4 (600-800M): Vách núi lửa Obsidian + Thác Dung Nham cam rực + 3 Vòm Đá Cao (Y = 38)
+	for i = 1, 7 do
+		local zPos = -1840 - (i - 1) * 82
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone4VolcanoCliff_" .. tostring(i),
+				Vector3.new(16, 44, 24),
+				CFrame.new(side * 41, 18, zPos),
+				Color3.fromRGB(36, 30, 42),
+				Enum.Material.Basalt,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone4LavaFall_" .. tostring(i),
+				Vector3.new(2.2, 34, 4.5),
+				CFrame.new(side * 32.2, 14, zPos),
+				Color3.fromRGB(255, 92, 24),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
+	for _, archZ in ipairs({ -1920, -2110, -2300 }) do
+		makeScenicPart(
+			scenicFolder,
+			"Zone4VolcanoArch",
+			Vector3.new(66, 5.5, 11),
+			CFrame.new(0, 38, archZ),
+			Color3.fromRGB(44, 34, 48),
+			Enum.Material.Basalt,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone4ArchLavaVein",
+			Vector3.new(52, 1.2, 1.8),
+			CFrame.new(0, 35.1, archZ),
+			Color3.fromRGB(255, 105, 30),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+	end
+
+	-- Khu 5 (800-1,000M): Hàng cột đèn chiến thắng Vàng-Lục dẫn thẳng về Đài Vinh Quang!
+	for i = 1, 7 do
+		local zPos = -2465 - (i - 1) * 78
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone5VictoryPylon_" .. tostring(i),
+				Vector3.new(2.6, 22, 2.6),
+				CFrame.new(side * 30.8, 10, zPos),
+				Color3.fromRGB(48, 62, 58),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone5VictoryLight_" .. tostring(i),
+				Vector3.new(1.4, 12, 1.4),
+				CFrame.new(side * 29.2, 14, zPos),
+				if i % 2 == 0 then Color3.fromRGB(255, 220, 72) else Color3.fromRGB(90, 255, 150),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
 end
 
 local function ensureFinishStopWall(world: Folder)
@@ -904,6 +1362,7 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 		populateAirBoostGates(existing)
 		populateWorkshopLeaderboard(existing)
 		populateChampionShowcase(existing)
+		populateScenicEnvironment(existing)
 		ensureFinishStopWall(existing)
 		return existing
 	end
@@ -1118,20 +1577,15 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 		local meters = mIdx * 200
 		local mz = -meters * GameConfig.STUDS_PER_METER
 		local isGoal = (mIdx == 5)
-		local arch = makePart({
+		makePart({
 			Name = "MilestoneArch_" .. tostring(meters),
-			Size = Vector3.new(54, 3.2, 3.2),
-			Position = Vector3.new(0, 16, mz),
+			Size = Vector3.new(54, 2.2, 2.4),
+			Position = Vector3.new(0, 16.5, mz),
 			Color = if isGoal then Color3.fromRGB(85, 250, 130) else Color3.fromRGB(255, 205, 75),
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = trackFolder,
 		})
-		attachMilestoneSign(
-			arch,
-			if isGoal then "ĐÍCH 1000M - ĐÀI VINH QUANG KỸ SƯ!" else string.format("CỘT MỐC %dM", meters),
-			if isGoal then Color3.fromRGB(25, 125, 60) else Color3.fromRGB(35, 55, 95)
-		)
 	end
 
 	populateSkyBoltRings(world)
@@ -1139,6 +1593,7 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 	populateAirBoostGates(world)
 	populateWorkshopLeaderboard(world)
 	populateChampionShowcase(world)
+	populateScenicEnvironment(world)
 	ensureFinishStopWall(world)
 
 	return world

@@ -1,5 +1,5 @@
 --!strict
--- Cấu hình Gamepass & Developer Products cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần
+-- Cấu hình Gamepass & Developer Products cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 
 local MonetizationConfig = {}
 

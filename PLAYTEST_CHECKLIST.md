@@ -1,16 +1,16 @@
-# CHECKLIST PLAYTEST & XUẤT BẢN ROBLOX STUDIO (DRAW & WELD CART SURVIVAL — Update 2.7)
+# CHECKLIST PLAYTEST & XUẤT BẢN ROBLOX STUDIO (DRAW & WELD CART SURVIVAL — Update 3.0 Front-Page Edition)
 
 Danh sách kiểm thử thực chiến trong **10 phút** với **`Draw_Weld_Cart_Survival_MVP.rbxlx`** trước khi bấm xuất bản `LIVE` trên Roblox Creator Hub.
 
 ## 1. Kiểm Thử Chế Tạo & Giao Diện (PC + Giả Lập Mobile `Device Emulator`)
 - [ ] Mở **`Draw_Weld_Cart_Survival_MVP.rbxlx`**, nhấn **`Play (F5)`** và xác nhận **0 lỗi đỏ** trong cửa sổ `Output`.
-- [ ] Vẽ xe bằng chuột / vuốt 1 ngón trên **Device Emulator (iPhone / Android)**: kiểm tra tiếng vẽ êm tai, nút `🔊/🔇` tắt/bật âm, nút `?` mở Mẹo Chế Tạo, Hologram 3D hiện ngay trên `LaunchBay`.
-- [ ] Thử các công cụ Pro: `Tân Thủ`, `Tên Lửa` (2 giáp mũi `◆`, thử dời `GHẾ` khi đang đầy `18/18` khối), `Tàu Lượn` (`▲` + `Ω`), dịch khung `◀ ▶ ▲ ▼`, lật `⇄`, `Hoàn Tác (Ctrl+Z)`, nút **`👻` Bật/Tắt Xe Bóng Ma**, vẽ thử khung thấp hơn bánh (`⚠ Cạ Gầm!`), 2 bánh sát cột (`⚠ Trục Bánh Hẹp!`), hoặc dồn khối về 1 đầu (`⚠ Lệch Đầu! / Lệch Đuôi!`).
-- [ ] Lưu vào `Khe 1..3`, bấm `Xuất` -> dán lại bấm `Nhập` mã `DW1:...`, xác nhận không bị kẹt phím khi đóng modal.
+- [ ] Vẽ xe bằng chuột / vuốt 1 ngón trên **Device Emulator (iPhone / Android)**: kiểm tra 9 cọ vẽ (gồm `8. LòXo ⬆`), **4 mẫu F2P (`Tân Thủ`, `Tên Lửa`, `Tàu Lượn`, `Lò Xo`)**, nút **`🎵` tắt/bật riêng Nhạc Nền Động**, nút **`🔊/🔇` tắt/bật toàn bộ âm thanh**, nút `👥` Mời Bạn Bè, nút `👍Top` Bình Chọn Quán Quân, nút **`🔥 OD x1.6`** bật/tắt Overdrive và Hologram 3D trên `LaunchBay`.
+- [ ] Kiểm tra **Cảnh Quan 3D & Chi Tiết Xe**: Cổng Vòm Xưởng + 2 Tháp Đèn Pha + ánh nắng `SunRays`, Mâm La-zăng + Nan Hoa quay theo lốp, Nòng đốt Nitro đổi màu theo Flame Skin, Cản gai vàng trên Giáp mũi, Khung chống lật ghế lái (đỏ rực khi bật Overdrive!).
+- [ ] Lưu vào `Khe 1..3`, kiểm tra `Khe 4 🔒` mở khóa sau khi mua `Mở Rộng Gara Khe 4` (450 Vít) hoặc VIP, kiểm tra xuất/nhập mã `DW1:...`, bấm `[R]` / `[B]` khi Thẻ Tổng Kết đang mở để xác nhận Thẻ Tổng Kết trượt/ẩn mượt và không kẹt focus ô nhập.
 
-## 2. Kiểm Thử Vật Lý 5 Khu Địa Hình (`0M -> 1,000M`)
-- [ ] **0M–200M (Khu 1)**: Xe lao dốc phóng mượt, không cạ gầm, đồng hồ tốc độ đổi màu (`Speedometer Glow`).
-- [ ] **200M–400M (Khu 2)**: Đạp Đệm Tăng Tốc Neon (`BoostWaveFX` + lóe sáng động), xe F2P qua khe vực mượt, giữ `[F]` Nitro bay ăn 3 `SkyBoltRings` (`+18 Vít`).
+## 2. Kiểm Thử Vật Lý 5 Khu Địa Hình (`0M -> 1,000M`), Overdrive & Air Combo
+- [ ] **0M–200M (Khu 1)**: Xe lao dốc qua vách đá & cây thông, nghe **Nhạc Nền Động + Động Cơ/Gió DSP** biến thiên mượt theo tốc độ; thử **`[E]` / `R1` Lò Xo Nhảy** (cooldown 3.2s) và **`[G]` / `L1` Lật Xe Nhanh** (cooldown 5s, bị chặn khi rơi vực `Y < -1.5`).
+- [ ] **200M–400M (Khu 2)**: Lao qua Cổng Mốc `200M` (`SurfaceGui` không chồng chữ), trụ cầu treo & dây cáp, ăn liên tiếp 3 `SkyBoltRings` để kích **Air Combo `x2 -> x3`** (chuông cao dần + thưởng tăng `+25%`/bậc!).
 - [ ] **400M–600M (Khu 3)**:
   - Đi đường chính: kiểm tra khối trúng đá/trục đổi màu cháy sẫm -> `< 50%` HP bốc khói mỏng -> vỡ tung tia lửa không kẹt dưới bánh xe.
   - Rẽ sát **lề phải** lên **Đường Tắt Băng Giá**: kiểm tra tia băng `IceSkidFX` bắn sát bánh xe và ăn 2 Cổng Kho Báu Băng (`+35` & `+45 Vít`).
@@ -18,8 +18,9 @@ Danh sách kiểm thử thực chiến trong **10 phút** với **`Draw_Weld_Car
 - [ ] Thử bấm **`[Space]` nhảy khỏi xe** & **Reset Character**: xác nhận xe lập tức ngắt ga/Nitro và tự thu hồi trả Ốc Vít khi hồi sinh tại Xưởng.
 
 ## 3. Kiểm Thử Kinh Tế, Multiplayer (2-Player Local Server) & Chuyển `LIVE`
-- [ ] Mở **`NÂNG CẤP`**: nhận Điểm Danh 7 Ngày, nhập Giftcode `TURBO25` (`+100 Vít`) & `DRAW1000` (`+120 Vít`), mua Khung Thép / Màu Lửa Nitro / **Sơn Khung Xe (`PAINT_THEMES`)** và xác nhận màu khung + Hologram đổi tức thì.
-- [ ] Chạy **Test -> 2 Players Local Server**: 2 xe cùng phóng xuống dốc **không đâm kẹt nhau** (`PlayerCarts`), bám đuôi `8..38 studs` để kích **Hút Gió (`HÚT GIÓ!`, tia gió `SlipstreamFX` & FOV tăng nhẹ)**, kiểm tra **Bệ Trưng Bày Xe Quán Quân 3D (`ChampionPedestal`)** dựng đúng xe & màu sơn của Top 1 phòng, thử nút `Top Xe` sao chép bản vẽ của người chơi kia, kiểm tra Bảng Top 5 Phòng & Bảng Toàn Cầu luân phiên 15s.
+- [ ] Mở **`NÂNG CẤP`**: nhận Điểm Danh 7 Ngày, nhập Giftcode `FRONT30` (`+150 Vít`), `SPRING28` (`+110 Vít`) & `DRAW1000` (`+120 Vít`), mua `Mở Rộng Gara Khe 4` / `Sơn Hoàng Kim Mặt Trời` / `Sơn Lục Bảo Plasma`, bật **`🔥 OD x1.6`** chạy vượt `500M` xác nhận thưởng `x1.6` & mở Thành Tựu `OverdriveSurvivor`.
+- [ ] Chạy **Test -> 2 Players Local Server**: 2 xe cùng phóng xuống dốc **không đâm kẹt nhau** (`PlayerCarts`), bấm **`👍Top`** tặng lượt thích cho Quán Quân (xác nhận chủ xe nhận `+15 Vít`, người vote nhận `+5 Vít`, bảng `ChampionPedestal` hiện `♥1`), đợi **Đua Nước Rút Phòng (`Room Sprint`)** đếm ngược `15s` -> xuất phát cùng lúc kích **Hút Gió** -> xác nhận Top 1 nhận `+50 Vít`, kiểm tra Vòm Cúp Hoàng Kim đứng thẳng tại `1,000M` & Bảng Toàn Cầu luân phiên 15s.
+- [ ] Tải lên Roblox Creator Hub bộ ảnh trang Experience có sẵn: **Game Icon 1:1** (`assets/game_icon.jpg`) và **Ảnh Bìa 16:9** (`assets/game_thumbnail.jpg`).
 - [ ] Khi đã tạo đủ 3 Gamepasses & 3 Developer Products trên Roblox Creator Hub, chạy 1 lệnh chuyển `LIVE`:
   ```powershell
   python tools/switch_live.py --vip <ID> --double <ID> --wheels <ID> --repair <ID> --warp <ID> --bolts <ID>

@@ -121,7 +121,7 @@ def main() -> int:
             errors.append(f"RemotesInit: RemoteEvent '{rem}' only referenced {cnt} time(s) outside RemotesInit")
 
     gc_code = expected_scripts.get(("ModuleScript", "GameConfig"), "")
-    for preset_name in ("StarterBuggy", "RocketTank", "SkyGlider"):
+    for preset_name in ("StarterBuggy", "RocketTank", "SkyGlider", "SpringHopper"):
         pm = re.search(rf"{preset_name}\s*=\s*\{{(.*?)\n\t\}},", gc_code, re.S)
         if not pm:
             errors.append(f"GameConfig: Missing preset '{preset_name}'")
@@ -134,16 +134,17 @@ def main() -> int:
         wings = sum(1 for _, _, t in cells if t == 5)
         magnets = sum(1 for _, _, t in cells if t == 6)
         bumpers = sum(1 for _, _, t in cells if t == 7)
+        springs = sum(1 for _, _, t in cells if t == 8)
         for c, r, t in cells:
-            if not (1 <= c <= 12 and 1 <= r <= 7 and 1 <= t <= 7):
+            if not (1 <= c <= 12 and 1 <= r <= 7 and 1 <= t <= 8):
                 errors.append(f"GameConfig.{preset_name}: Invalid cell {(c, r, t)}")
             if (c, r) in seen_coords:
                 errors.append(f"GameConfig.{preset_name}: Duplicate coord {(c, r)}")
             seen_coords.add((c, r))
         if len(cells) > 18:
             errors.append(f"GameConfig.{preset_name}: {len(cells)} blocks exceeds BASE_MAX_BLOCKS (18)")
-        if seats != 1 or wheels < 2 or wheels > 6 or thrusters > 4 or wings > 4 or magnets > 2 or bumpers > 4:
-            errors.append(f"GameConfig.{preset_name}: Invalid component counts (S={seats}, W={wheels}, T={thrusters}, G={wings}, M={magnets}, B={bumpers})")
+        if seats != 1 or wheels < 2 or wheels > 6 or thrusters > 4 or wings > 4 or magnets > 2 or bumpers > 4 or springs > 2:
+            errors.append(f"GameConfig.{preset_name}: Invalid component counts (S={seats}, W={wheels}, T={thrusters}, G={wings}, M={magnets}, B={bumpers}, Sp={springs})")
 
     dm_code = expected_scripts.get(("ModuleScript", "DataManager"), "")
     for gc_list_name, dm_map_name in (

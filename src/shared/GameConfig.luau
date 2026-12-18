@@ -1,10 +1,10 @@
 --!strict
--- Cấu hình trung tâm cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần (Draw & Weld Cart Survival)
+-- Cấu hình trung tâm cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 -- Phiên bản v2.3 Cross-Audited Hardened (Kết hợp sóng Drawing 3.0x + Sandbox Building 2.6x trên Roblox 2026)
 
 local GameConfig = {}
 
-GameConfig.UPDATE_VERSION_TITLE = "Update 2.7 - Bệ Quán Quân 3D, Nút Bóng Ma & Cân Bằng Trọng Tâm"
+GameConfig.UPDATE_VERSION_TITLE = "Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Combo Bay"
 
 -- 1. Kích thước Bảng Vẽ Thiết Kế Xe 2D -> 3D (12 cột chiều dài x 7 hàng chiều cao)
 GameConfig.GRID_COLS = 12
@@ -20,8 +20,10 @@ GameConfig.MAX_THRUSTERS = 4
 GameConfig.MAX_GLIDER_WINGS = 4
 GameConfig.MAX_MAGNET_BLOCKS = 2
 GameConfig.MAX_BUMPER_BLOCKS = 4
+GameConfig.MAX_SPRING_BLOCKS = 2
 GameConfig.MAX_RAW_PAYLOAD_ENTRIES = 96 -- Chặn DoS mảng khổng lồ từ Client!
-GameConfig.BLUEPRINT_SLOT_COUNT = 3
+GameConfig.BASE_BLUEPRINT_SLOT_COUNT = 3
+GameConfig.BLUEPRINT_SLOT_COUNT = 4
 GameConfig.BLUEPRINT_SLOT_SAVE_COOLDOWN_SEC = 1.0
 
 -- Mã loại ô trên Bảng Vẽ 2D
@@ -34,6 +36,7 @@ GameConfig.CELL_TYPES = {
 	GliderWing = 5,
 	MagnetBlock = 6,
 	BumperBlock = 7,
+	SpringBlock = 8,
 }
 
 -- 2. Đường Đua Thung Lũng Vật Lý 1,000M (3 studs = 1.0 Mét; Tổng chiều dài = 3,000 studs dọc trục -Z)
@@ -46,6 +49,7 @@ GameConfig.SKY_RING_REWARD_BOLTS = 18
 GameConfig.SKY_RING_PICKUP_RADIUS = 9.5
 GameConfig.AIR_BOOST_GATE_REWARD_BOLTS = 20
 GameConfig.AIR_BOOST_GATE_RADIUS = 10.5
+GameConfig.FLIP_COOLDOWN_SEC = 5.0
 GameConfig.LEADERBOARD_REFRESH_SEC = 5.0
 GameConfig.GLOBAL_LEADERBOARD_REFRESH_SEC = 60.0
 GameConfig.GLOBAL_BOARD_CYCLE_SEC = 15.0
@@ -116,6 +120,33 @@ GameConfig.VEHICLE = {
 	AirGateForwardSpeed = 114.0, -- Tốc độ đẩy bay qua Khe Dung Nham khi xuyên Cổng Đẩy Không Trung Khu 4!
 	AirGateUpwardVelocity = 34.0, -- Lực nâng nhẹ giúp xe giữ nhịp bay tới Cổng Bay kế tiếp
 	AirGateNitroRefill = 35, -- Hồi ngay +35% bình Nitro khi bay xuyên Cổng Đẩy Không Trung!
+	FlipLiftStuds = 4.2, -- Độ cao nâng nhẹ khi dựng thẳng xe (giữ nguyên X/Z tuyệt đối chống gian lận!)
+	FlipMaxForwardSpeed = 48.0, -- Giới hạn tốc độ dọc khi lật xe để không phóng xuyên tường
+	SpringJumpCooldownSec = 3.2, -- Hồi chiêu mỗi cú bật nhảy bằng Khối Lò Xo Nhảy [E]
+	SpringBaseUpVelocity = 38.0, -- Vận tốc bật dọc cơ bản khi kích hoạt Lò Xo
+	SpringExtraUpPerBlock = 10.0, -- Cộng thêm lực bật cho mỗi Khối Lò Xo còn nguyên (max 2 khối -> trần 58 studs/s!)
+	SpringForwardBoost = 12.0, -- Đẩy tiến nhẹ khi bật nhảy giúp vượt mượt khe vực & Đá Hộc
+	SpringMaxSpeedZ = 155.0, -- Trần tốc độ ngang an toàn sau khi bật Lò Xo (dưới ngưỡng Anti-Speedhack)
+}
+
+-- 4b. Chế độ Siêu Khó Overdrive (x1.6 Vít), Combo Bay Không Trung (x1->x4) & Bình Chọn Quán Quân
+GameConfig.OVERDRIVE = {
+	DamageMultiplier = 1.65,
+	NitroBurnMultiplier = 1.15,
+	RewardMultiplier = 1.6,
+}
+
+GameConfig.AIR_COMBO = {
+	MaxMultiplierCount = 4,
+	BonusPerStep = 0.25,
+	MinPitch = 1.35,
+	PitchStep = 0.2,
+}
+
+GameConfig.CHAMPION_VOTE = {
+	CooldownSec = 3.0,
+	AuthorRewardBolts = 15,
+	VoterRewardBolts = 5,
 }
 
 -- 5. Năm Quần Xã Địa Hình Tử Thần (0M -> 1,000M)
@@ -147,6 +178,13 @@ GameConfig.PRESET_BLUEPRINTS = {
 		{ 3, 4, 1 }, { 5, 4, 5 }, { 6, 4, 2 }, { 7, 4, 5 }, { 6, 5, 6 },
 		{ 10, 4, 4 }, { 10, 5, 4 },
 	},
+	-- Mẫu F2P Lò Xo Bật Nhảy (17 khối, cân bằng CoM 0.42 cols, 2 Lò Xo + 2 Cánh Lượn + Giáp Mũi!)
+	SpringHopper = {
+		{ 3, 2, 3 }, { 6, 2, 3 }, { 9, 2, 3 },
+		{ 4, 2, 1 }, { 5, 2, 1 }, { 7, 2, 1 }, { 8, 2, 1 },
+		{ 2, 3, 7 }, { 3, 3, 1 }, { 4, 3, 8 }, { 6, 3, 2 }, { 8, 3, 8 }, { 9, 3, 1 }, { 10, 3, 4 },
+		{ 5, 4, 5 }, { 7, 4, 5 }, { 10, 4, 4 },
+	},
 }
 
 -- 7. Cửa Hàng Nâng Cấp Vĩnh Viễn Bằng Ốc Vít Vàng (F2P Progression Loop)
@@ -175,6 +213,12 @@ GameConfig.UPGRADES = {
 		DisplayName = "Động Cơ Phản Lực Cấp 2 (+35% Lực Đẩy Nitro)",
 		CostBolts = 250,
 		Description = "Bay qua vực cầu gãy và hồ dung nham dễ dàng hơn hẳn.",
+	},
+	ExtraGarageSlotUpgrade = {
+		Id = "ExtraGarageSlotUpgrade",
+		DisplayName = "Mở Rộng Gara Khe 4 (Lưu Thêm Bản Vẽ Thứ 4)",
+		CostBolts = 450,
+		Description = "Mở khóa Khe 4 trong Gara Cá Nhân để lưu thêm mẫu xe chuyên biệt.",
 	},
 } :: { [string]: ShopUpgradeSpec }
 
@@ -256,6 +300,20 @@ GameConfig.PAINT_THEMES = {
 		UseMaterialColor = false,
 		Color = Color3.fromRGB(40, 48, 68),
 	},
+	SolarGold = {
+		Id = "SolarGold",
+		DisplayName = "Sơn Hoàng Kim Mặt Trời",
+		CostBolts = 850,
+		UseMaterialColor = false,
+		Color = Color3.fromRGB(255, 198, 42),
+	},
+	PlasmaEmerald = {
+		Id = "PlasmaEmerald",
+		DisplayName = "Sơn Lục Bảo Plasma",
+		CostBolts = 980,
+		UseMaterialColor = false,
+		Color = Color3.fromRGB(38, 225, 145),
+	},
 } :: { [string]: PaintThemeSpec }
 
 -- 9. Mã Giftcode Quà Tặng (Mỗi tài khoản nhập 1 lần)
@@ -285,6 +343,16 @@ GameConfig.GIFTCODES = {
 		Code = "TURBO25",
 		RewardBolts = 100,
 		Description = "Quà Update 2.5 - Hút Gió Đua Nhóm & Sơn Khung Xe",
+	},
+	SPRING28 = {
+		Code = "SPRING28",
+		RewardBolts = 110,
+		Description = "Quà Update 2.8 - Khối Lò Xo Nhảy, Đua Nước Rút Phòng & Lật Xe",
+	},
+	FRONT30 = {
+		Code = "FRONT30",
+		RewardBolts = 150,
+		Description = "Quà Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Air Combo",
 	},
 } :: { [string]: GiftcodeSpec }
 
@@ -378,6 +446,20 @@ GameConfig.ACHIEVEMENTS = {
 		RewardBolts = 110,
 		UnitLabel = "",
 	},
+	OverdriveSurvivor = {
+		Id = "OverdriveSurvivor",
+		Title = "Chiến Binh OVERDRIVE (Chạm 500M Siêu Khó)",
+		Target = 500,
+		RewardBolts = 150,
+		UnitLabel = "M",
+	},
+	PopularBuilder = {
+		Id = "PopularBuilder",
+		Title = "Nhà Thiết Kế Được Yêu Thích (3 Lượt 👍)",
+		Target = 3,
+		RewardBolts = 120,
+		UnitLabel = "",
+	},
 } :: { [string]: AchievementSpec }
 
 GameConfig.ACHIEVEMENT_ORDER = {
@@ -387,6 +469,8 @@ GameConfig.ACHIEVEMENT_ORDER = {
 	"VeteranLauncher15",
 	"FullGarage3Slots",
 	"FlameCollector2",
+	"OverdriveSurvivor",
+	"PopularBuilder",
 }
 
 -- 10b3. Thử Thách Tuần Tự Động Theo Tuần UTC (Xoay vòng 3 thử thách mỗi 7 ngày, không cần cập nhật tay!)
@@ -463,6 +547,16 @@ GameConfig.LIVE_TRACK_EVENTS = {
 } :: { [string]: LiveTrackEventSpec }
 GameConfig.LIVE_TRACK_EVENT_ORDER = { "DoubleSkyRings", "TailwindBoost", "OverchargeNitro" }
 
+-- 10d. Sự Kiện Đua Nước Rút Phòng (Room Sprint — mời cả phòng phóng cùng lúc để tối ưu Hút Gió & tranh Top 1!)
+GameConfig.ROOM_SPRINT = {
+	InitialDelaySec = 45,
+	IntervalSec = 150,
+	CountdownSec = 15,
+	DurationSec = 45,
+	MinQualifyMeters = 250,
+	WinnerRewardBolts = 50,
+}
+
 -- 11. Bộ Mã Hóa / Giải Mã Chia Sẻ Bản Vẽ 2D Nhanh (Định dạng ngắn gọn: DW1:323923...)
 local COL_ENCODE_ALPHABET = "123456789ABC"
 
@@ -476,7 +570,7 @@ function GameConfig.EncodeBlueprintCode(cells: { { number } }): string
 			local r = math.floor(tonumber(entry[2]) or 0)
 			local t = math.floor(tonumber(entry[3]) or 0)
 			local key = tostring(c) .. "_" .. tostring(r)
-			if c >= 1 and c <= GameConfig.GRID_COLS and r >= 1 and r <= GameConfig.GRID_ROWS and t >= 1 and t <= 7 and not seen[key] then
+			if c >= 1 and c <= GameConfig.GRID_COLS and r >= 1 and r <= GameConfig.GRID_ROWS and t >= 1 and t <= 8 and not seen[key] then
 				seen[key] = true
 				table.insert(clean, { c, r, t })
 			end
@@ -521,6 +615,7 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 	local wingCount = 0
 	local magnetCount = 0
 	local bumperCount = 0
+	local springCount = 0
 
 	for idx = 1, #body, 3 do
 		if #out >= quota then
@@ -535,7 +630,7 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 		end
 		local row = math.floor(rNum)
 		local cType = math.floor(tNum)
-		if row < 1 or row > GameConfig.GRID_ROWS or cType < 1 or cType > 7 then
+		if row < 1 or row > GameConfig.GRID_ROWS or cType < 1 or cType > 8 then
 			return nil, "Mã bản vẽ chứa tọa độ hoặc loại khối không hợp lệ!"
 		end
 		local key = tostring(col) .. "_" .. tostring(row)
@@ -578,6 +673,12 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 					occupied[key] = true
 					table.insert(out, { col, row, cType })
 				end
+			elseif cType == GameConfig.CELL_TYPES.SpringBlock then
+				if springCount < GameConfig.MAX_SPRING_BLOCKS then
+					springCount += 1
+					occupied[key] = true
+					table.insert(out, { col, row, cType })
+				end
 			elseif cType == GameConfig.CELL_TYPES.Frame then
 				occupied[key] = true
 				table.insert(out, { col, row, cType })
@@ -599,7 +700,7 @@ GameConfig.ENGINEER_RANKS = {
 	{ MinBestM = 0, Title = "Tân Binh Vẽ Xe" },
 }
 
--- 13. Âm Thanh 3D & Phản Hồi UI Xưởng Chế Tạo
+-- 13. Âm Thanh 3D, Nhạc Nền Động & Phản Hồi UI Xưởng Chế Tạo
 GameConfig.SOUNDS = {
 	WeldBuild = "rbxassetid://9114488653",
 	BlockSnap = "rbxassetid://9114487369",
@@ -610,6 +711,7 @@ GameConfig.SOUNDS = {
 	UiErase = "rbxassetid://9114487369",
 	UiClick = "rbxassetid://9114488653",
 	UiReward = "rbxassetid://9119713951",
+	WorkshopBgm = "rbxassetid://1848354536",
 }
 
 return GameConfig

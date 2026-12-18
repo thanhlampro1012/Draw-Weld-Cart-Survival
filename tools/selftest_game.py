@@ -180,14 +180,14 @@ def decode_dw1(raw: str):
         if c_idx < 0 or not body[i + 1].isdigit() or not body[i + 2].isdigit():
             return None
         col, row, ctype = c_idx + 1, int(body[i + 1]), int(body[i + 2])
-        if not (1 <= row <= 7 and 1 <= ctype <= 7):
+        if not (1 <= row <= 7 and 1 <= ctype <= 8):
             return None
         out.append((col, row, ctype))
     return out
 
 
 def test_dw1_sharecode_roundtrip(gc_src: str, errors: list):
-    for preset in ("StarterBuggy", "RocketTank", "SkyGlider"):
+    for preset in ("StarterBuggy", "RocketTank", "SkyGlider", "SpringHopper"):
         pm = re.search(rf"{preset}\s*=\s*\{{(.*?)\n\t\}},", gc_src, re.S)
         if not pm:
             fail_list(errors, f"ShareCode: Missing preset {preset}")
@@ -206,14 +206,19 @@ def test_dw1_sharecode_roundtrip(gc_src: str, errors: list):
         if wheel_cols and (max(wheel_cols) - min(wheel_cols)) < 4:
             fail_list(errors, f"PresetMechanics: {preset} wheelbase too narrow ({wheel_cols})")
         # Center of Mass balance check for presets (must stay cleanly within 1.2 cols of wheel center)
-        w_map = {1: 1.0, 2: 1.2, 3: 0.8, 7: 1.4}
+        w_map = {1: 1.0, 2: 1.2, 3: 0.8, 7: 1.4, 8: 1.1}
         w_sum = sum(w_map[t] for _, _, t in cells if t in w_map)
         c_sum = sum(c * w_map[t] for c, _, t in cells if t in w_map)
         if wheel_cols and w_sum > 0:
             com_off = abs((c_sum / w_sum) - ((min(wheel_cols) + max(wheel_cols)) * 0.5))
             if com_off > 1.2:
                 fail_list(errors, f"PresetMechanics: {preset} CoM imbalance ({com_off:.2f} > 1.2 cols)")
-    if decode_dw1("DW1:" + "111" * 100) is not None or decode_dw1("BAD:123456789") is not None:
+    spring_sample = [(3, 2, 3), (6, 3, 2), (6, 2, 8), (9, 2, 3), (8, 3, 4)]
+    s_code = encode_dw1(spring_sample)
+    s_dec = decode_dw1(s_code)
+    if s_dec is None or set(s_dec) != set(spring_sample):
+        fail_list(errors, f"ShareCode: SpringBlock (type 8) DW1 roundtrip failed ({s_code})")
+    if decode_dw1("DW1:" + "111" * 100) is not None or decode_dw1("BAD:123456789") is not None or decode_dw1("DW1:129221322") is not None:
         fail_list(errors, "ShareCode: Decoder failed negative validation")
 
 
@@ -225,9 +230,12 @@ def test_economy_curves(gc_src: str, mon_src: str, errors: list):
         cm = re.search(r"CostBolts\s*=\s*(\d+)", m.group(1))
         return int(cm.group(1)) if cm else None
 
-    iron, ink, turbo = get_cost("UPGRADES", "IronFrameUpgrade"), get_cost("UPGRADES", "InkQuotaUpgrade"), get_cost("UPGRADES", "TurboNitroUpgrade")
-    if not (iron and ink and turbo and 0 < iron < ink < turbo):
-        fail_list(errors, f"Economy: Upgrade curve invalid (Iron={iron}, Ink={ink}, Turbo={turbo})")
+    iron = get_cost("UPGRADES", "IronFrameUpgrade")
+    ink = get_cost("UPGRADES", "InkQuotaUpgrade")
+    turbo = get_cost("UPGRADES", "TurboNitroUpgrade")
+    garage4 = get_cost("UPGRADES", "ExtraGarageSlotUpgrade")
+    if not (iron and ink and turbo and garage4 and 0 < iron < ink < turbo < garage4):
+        fail_list(errors, f"Economy: Upgrade curve invalid (Iron={iron}, Ink={ink}, Turbo={turbo}, Garage4={garage4})")
 
     c_orange = get_cost("FLAME_SKINS", "ClassicOrange")
     c_blue = get_cost("FLAME_SKINS", "PlasmaBlue")
@@ -240,8 +248,10 @@ def test_economy_curves(gc_src: str, mon_src: str, errors: list):
     p_cyan = get_cost("PAINT_THEMES", "CyberCyan")
     p_crim = get_cost("PAINT_THEMES", "CrimsonRacer")
     p_obs = get_cost("PAINT_THEMES", "ObsidianNeon")
-    if not (p_def == 0 and p_cyan and p_crim and p_obs and 0 < p_cyan < p_crim < p_obs):
-        fail_list(errors, f"Economy: PaintTheme curve invalid ({p_def}, {p_cyan}, {p_crim}, {p_obs})")
+    p_gold = get_cost("PAINT_THEMES", "SolarGold")
+    p_em = get_cost("PAINT_THEMES", "PlasmaEmerald")
+    if not (p_def == 0 and p_cyan and p_crim and p_obs and p_gold and p_em and 0 < p_cyan < p_crim < p_obs < p_gold < p_em):
+        fail_list(errors, f"Economy: PaintTheme curve invalid ({p_def}, {p_cyan}, {p_crim}, {p_obs}, {p_gold}, {p_em})")
 
     m_legal = re.search(r"MAX_LEGAL_STUDS_PER_SEC\s*=\s*([\d.]+)", gc_src)
     m_slip = re.search(r"SlipstreamMaxSpeedZ\s*=\s*([\d.]+)", gc_src)
@@ -250,6 +260,13 @@ def test_economy_curves(gc_src: str, mon_src: str, errors: list):
         fail_list(errors, "PhysicsSafety: SlipstreamMaxSpeedZ must remain safely below MAX_LEGAL_STUDS_PER_SEC")
     if not (m_legal and m_air and float(m_air.group(1)) < float(m_legal.group(1)) - 40.0):
         fail_list(errors, "PhysicsSafety: AirGateForwardSpeed must remain safely below MAX_LEGAL_STUDS_PER_SEC")
+    m_spr = re.search(r"SpringMaxSpeedZ\s*=\s*([\d.]+)", gc_src)
+    if not (m_legal and m_spr and float(m_spr.group(1)) < float(m_legal.group(1)) - 50.0):
+        fail_list(errors, "PhysicsSafety: SpringMaxSpeedZ must remain safely below MAX_LEGAL_STUDS_PER_SEC")
+    if "GameConfig.ROOM_SPRINT" not in gc_src or "SPRING28" not in gc_src:
+        fail_list(errors, "Update28Config: Missing GameConfig.ROOM_SPRINT or SPRING28 giftcode")
+    if "GameConfig.OVERDRIVE" not in gc_src or "GameConfig.AIR_COMBO" not in gc_src or "GameConfig.CHAMPION_VOTE" not in gc_src or "FRONT30" not in gc_src:
+        fail_list(errors, "Update30Config: Missing OVERDRIVE, AIR_COMBO, CHAMPION_VOTE or FRONT30")
 
     m_streak = re.search(r"LOGIN_STREAK_REWARDS\s*=\s*\{([^}]+)\}", gc_src)
     if not m_streak:
@@ -349,6 +366,14 @@ def test_server_hygiene(errors: list):
         fail_list(errors, "VehiclePolish: CartBuilderService must include WheelDustFX, FrontHeadlight & TriggeredAirGates")
     if "if airGatesFolder and hasDriver then" not in cb_src or "overBridgeGap" not in cb_src:
         fail_list(errors, "VehiclePolish: AirBoostGates must require hasDriver and WheelDustFX must skip Zone 2 bridge gaps")
+    flip_fn = re.search(r"function\s+CartBuilderService\.FlipActiveCart\(.*?\nend", cb_src, re.S)
+    if not flip_fn or "Occupant == nil" not in flip_fn.group(0) or "Finished1000M" not in flip_fn.group(0) or "pos.Y < -1.5" not in flip_fn.group(0):
+        fail_list(errors, "FlipSafety: FlipActiveCart must guard Occupant, Finished1000M and void/air height")
+    spring_fn = re.search(r"function\s+CartBuilderService\.TriggerSpringJump\(.*?\nend", cb_src, re.S)
+    if not spring_fn or "Occupant == nil" not in spring_fn.group(0) or "Finished1000M" not in spring_fn.group(0) or "pos.Y < -1.5" not in spring_fn.group(0):
+        fail_list(errors, "SpringSafety: TriggerSpringJump must guard Occupant, Finished1000M and grounded height")
+    if "not stCheck.UsedRocketWarp" not in main_src or "RoomSprintWinner" not in main_src:
+        fail_list(errors, "RoomSprint: Main.server.luau must enforce UsedRocketWarp fairness & log RoomSprintWinner")
 
     # Client 60fps hygiene: SpeedWindFX RenderStepped must never call Instance.new
     fx_src = read_text(os.path.join("src", "client", "SpeedWindFX.client.luau"))
@@ -359,6 +384,15 @@ def test_server_hygiene(errors: list):
         fail_list(errors, "ClientHygiene: SpeedWindFX RenderStepped must not allocate via Instance.new per frame")
     if "PersonalBestGhost" not in fx_src or "MAX_GHOST_SAMPLES" not in fx_src or "makeSafeGhostCFrame" not in fx_src or "HidePersonalGhost" not in fx_src:
         fail_list(errors, "GhostHygiene: SpeedWindFX must pre-build PersonalBestGhost with bounded MAX_GHOST_SAMPLES, NaN-safe lookAt & HidePersonalGhost toggle")
+    if "LocalEngineHumSound" not in fx_src or "LocalWindLoopSound" not in fx_src or "AudioMuted" not in fx_src or "ChildAdded:Connect" not in fx_src:
+        fail_list(errors, "AudioHygiene: SpeedWindFX must manage EngineHum, WindLoop and ChildAdded global AudioMuted sync")
+    if "LocalWorkshopBgm" not in fx_src or "EqualizerSoundEffect" not in fx_src or "MusicMuted" not in fx_src:
+        fail_list(errors, "AudioPolish: SpeedWindFX must include DSP EqualizerSoundEffect & dynamic LocalWorkshopBgm with MusicMuted toggle")
+    track_src_check = read_text(os.path.join("src", "server", "CanyonTrackBuilder.luau"))
+    if "ScenicProps" not in track_src_check or "CanyonSunRays" not in track_src_check or "CFrame.Angles(0, 0, math.rad(90))" not in track_src_check:
+        fail_list(errors, "ScenicPolish: CanyonTrackBuilder must build ScenicProps, CanyonSunRays & vertically-oriented VictoryTrophyCup")
+    if "WheelRim" not in cb_src or "ThrusterNozzle" not in cb_src or "BumperBar" not in cb_src or "RollCageTopBar" not in cb_src:
+        fail_list(errors, "CartPolish: CartBuilderService must attach 3D WheelRim, ThrusterNozzle, BumperBar & RollCageTopBar details")
 
     # Mobile & PC HUD layout safety checks
     hud_src = read_text(os.path.join("src", "client", "CartDesignerHUD.client.luau"))
@@ -378,6 +412,20 @@ def test_server_hygiene(errors: list):
         fail_list(errors, "HudLayout: RunSummaryCard must stay left-anchored to avoid Roblox PlayerList overlap")
     if "boardTitle.TextScaled = true" not in hud_src or "Trục Bánh Hẹp!" not in hud_src or "movingExistingSeat" not in hud_src or "ToggleGhostButton" not in hud_src or "Lệch Đầu!" not in hud_src:
         fail_list(errors, "CanvasUX: boardTitle must be TextScaled with wheelbase/CoM warnings, ToggleGhostButton & Seat move at full quota")
+    if "Enum.KeyCode.ButtonX" not in hud_src or "Enum.KeyCode.ButtonL1" not in hud_src or "Enum.KeyCode.ButtonR1" not in hud_src or "PromptGameInvite" not in hud_src:
+        fail_list(errors, "ConsoleAndSocial: CartDesignerHUD must support Gamepad (ButtonX/L1/R1/Y) and SocialService PromptGameInvite")
+    if "OverdriveToggleButton" not in hud_src or "VoteChampionButton" not in hud_src or "ToggleBgmButton" not in hud_src or "TweenService" not in hud_src:
+        fail_list(errors, "Update30UX: CartDesignerHUD must include OverdriveToggleButton, VoteChampionButton, ToggleBgmButton & TweenService polish")
+
+    # Branding & store assets hygiene
+    for sub_dir in ("shared", "server", "client"):
+        d_path = os.path.join(ROOT, "src", sub_dir)
+        for fn in sorted(os.listdir(d_path)):
+            if fn.endswith(".luau") and re.search(r"Game[\s_]+08", read_text(os.path.join("src", sub_dir, fn)), re.I):
+                fail_list(errors, f"BrandingHygiene: Found legacy 'Game 08' reference in src/{sub_dir}/{fn}")
+    for asset_rel in ("assets/game_thumbnail.jpg", "assets/game_icon.jpg"):
+        if not os.path.exists(os.path.join(ROOT, asset_rel)):
+            fail_list(errors, f"StoreAssets: Missing {asset_rel}")
 
 
 def main() -> int:

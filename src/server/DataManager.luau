@@ -1,5 +1,5 @@
 --!strict
--- Quản lý DataStoreService an toàn (v2.3 Cross-Audited Hardened) cho Game 08:
+-- Quản lý DataStoreService an toàn (Hardened) cho Draw & Weld Cart Survival:
 -- Lưu Ốc Vít Vàng, Kỷ lục Mét, Vật liệu Khung xe, Giới hạn Khối vẽ, Bản vẽ xe tự chế gần nhất (SavedBlueprint - Tăng mạnh D1-D28 Retention!)
 -- & Biên lai ProcessReceipt Idempotent.
 
@@ -13,7 +13,8 @@ local DATASTORE_NAME = "DrawWeldCart_Data_v1"
 local GLOBAL_BEST_DATASTORE_NAME = "DrawWeldCart_GlobalBestM_v1"
 local GLOBAL_SPEEDRUN_DATASTORE_NAME = "DrawWeldCart_GlobalSpeedrun_v1"
 local MAX_SAVED_RECEIPTS = 50
-local BLUEPRINT_SLOT_COUNT = 3
+local BASE_BLUEPRINT_SLOT_COUNT = 3
+local BLUEPRINT_SLOT_COUNT = 4
 local MAX_STORED_BLUEPRINT_BLOCKS = 40
 local MAX_RAW_BLUEPRINT_INSPECT = 96
 local MIN_DATASTORE_FLUSH_INTERVAL = 6.0
@@ -32,6 +33,8 @@ local VALID_PAINT_THEMES: { [string]: boolean } = {
 	CyberCyan = true,
 	CrimsonRacer = true,
 	ObsidianNeon = true,
+	SolarGold = true,
+	PlasmaEmerald = true,
 }
 local VALID_DAILY_QUESTS: { [string]: boolean } = {
 	LaunchCarts3 = true,
@@ -45,6 +48,8 @@ local VALID_ACHIEVEMENTS: { [string]: boolean } = {
 	VeteranLauncher15 = true,
 	FullGarage3Slots = true,
 	FlameCollector2 = true,
+	OverdriveSurvivor = true,
+	PopularBuilder = true,
 }
 
 local function getCurrentUtcDayKey(): number
@@ -86,9 +91,12 @@ export type EngineerProfile = {
 	BestFinishTimeSec: number,
 	TotalLaunches: number,
 	TotalRingsCollected: number,
+	BestOverdriveMeters: number,
+	TotalLikesReceived: number,
 	HasIronFrame: boolean,
 	HasInkUpgrade: boolean,
 	HasTurboNitro: boolean,
+	HasExtraGarageSlot: boolean,
 	HasTitaniumVIP: boolean,
 	HasDoubleBolts: boolean,
 	HasMonsterWheels: boolean,
@@ -140,9 +148,12 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 		BestFinishTimeSec = 0,
 		TotalLaunches = 0,
 		TotalRingsCollected = 0,
+		BestOverdriveMeters = 0,
+		TotalLikesReceived = 0,
 		HasIronFrame = false,
 		HasInkUpgrade = false,
 		HasTurboNitro = false,
+		HasExtraGarageSlot = false,
 		HasTitaniumVIP = false,
 		HasDoubleBolts = false,
 		HasMonsterWheels = false,
@@ -331,7 +342,7 @@ local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
 			if c and r and t and c == c and r == r and t == t then
 				local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
 				local key = tostring(ci) .. "_" .. tostring(ri)
-				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 7 and not occupied[key] then
+				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
 					occupied[key] = true
 					table.insert(out, { ci, ri, ti })
 				end
@@ -425,6 +436,14 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					if savedRings and savedRings == savedRings and savedRings >= 0 and savedRings <= 1000000 then
 						prof.TotalRingsCollected = math.floor(savedRings)
 					end
+					local savedOdM = tonumber(saved.BestOverdriveMeters)
+					if savedOdM and savedOdM == savedOdM and savedOdM >= 0 and savedOdM <= 1000 then
+						prof.BestOverdriveMeters = math.floor(savedOdM)
+					end
+					local savedLikes = tonumber(saved.TotalLikesReceived)
+					if savedLikes and savedLikes == savedLikes and savedLikes >= 0 and savedLikes <= 1000000 then
+						prof.TotalLikesReceived = math.floor(savedLikes)
+					end
 					if saved.HasIronFrame == true then
 						prof.HasIronFrame = true
 					end
@@ -433,6 +452,9 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					end
 					if saved.HasTurboNitro == true then
 						prof.HasTurboNitro = true
+					end
+					if saved.HasExtraGarageSlot == true then
+						prof.HasExtraGarageSlot = true
 					end
 					if saved.HasTitaniumVIP == true then
 						prof.HasTitaniumVIP = true
@@ -559,9 +581,12 @@ function DataManager.SavePlayer(player: Player): boolean
 		BestFinishTimeSec = prof.BestFinishTimeSec,
 		TotalLaunches = prof.TotalLaunches,
 		TotalRingsCollected = math.min(1000000, math.max(0, math.floor(prof.TotalRingsCollected))),
+		BestOverdriveMeters = math.min(1000, math.max(0, math.floor(prof.BestOverdriveMeters))),
+		TotalLikesReceived = math.min(1000000, math.max(0, math.floor(prof.TotalLikesReceived))),
 		HasIronFrame = prof.HasIronFrame,
 		HasInkUpgrade = prof.HasInkUpgrade,
 		HasTurboNitro = prof.HasTurboNitro,
+		HasExtraGarageSlot = prof.HasExtraGarageSlot,
 		HasTitaniumVIP = prof.HasTitaniumVIP,
 		HasDoubleBolts = prof.HasDoubleBolts,
 		HasMonsterWheels = prof.HasMonsterWheels,
@@ -642,9 +667,18 @@ function DataManager.UpdateSavedBlueprint(player: Player, cleanCells: { { number
 	end
 end
 
+function DataManager.GetUnlockedSlotCount(player: Player): number
+	local prof = profiles[player]
+	if prof and (prof.HasExtraGarageSlot or prof.HasTitaniumVIP) then
+		return BLUEPRINT_SLOT_COUNT
+	end
+	return BASE_BLUEPRINT_SLOT_COUNT
+end
+
 function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: any): (boolean, { { number } }?)
 	local prof = profiles[player]
-	if not prof or slotIndex < 1 or slotIndex > BLUEPRINT_SLOT_COUNT or math.floor(slotIndex) ~= slotIndex then
+	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
+	if not prof or slotIndex < 1 or slotIndex > maxUnlocked or math.floor(slotIndex) ~= slotIndex then
 		return false, nil
 	end
 	local sanitized = sanitizeSavedBlueprintFromStore(rawCells)
@@ -942,6 +976,28 @@ function DataManager.IncrementTotalRings(player: Player): number
 	return prof.TotalRingsCollected
 end
 
+function DataManager.RecordOverdriveMeters(player: Player, meters: number): boolean
+	local prof = profiles[player]
+	if not prof or meters ~= meters or meters <= 0 or meters >= math.huge then
+		return false
+	end
+	local floored = math.min(1000, math.floor(meters))
+	if floored > prof.BestOverdriveMeters then
+		prof.BestOverdriveMeters = floored
+		return true
+	end
+	return false
+end
+
+function DataManager.AddLikeReceived(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 0
+	end
+	prof.TotalLikesReceived = math.min(1000000, math.floor(prof.TotalLikesReceived) + 1)
+	return prof.TotalLikesReceived
+end
+
 function DataManager.GetAchievementSnapshot(
 	player: Player
 ): { Progress: { [string]: number }, Ready: { [string]: boolean }, Claimed: { [string]: boolean } }
@@ -986,6 +1042,12 @@ function DataManager.GetAchievementSnapshot(
 
 	progress.FlameCollector2 = math.min(2, ownedSkinsCount)
 	ready.FlameCollector2 = (ownedSkinsCount >= 2)
+
+	progress.OverdriveSurvivor = math.min(500, math.floor(prof.BestOverdriveMeters))
+	ready.OverdriveSurvivor = (prof.BestOverdriveMeters >= 500)
+
+	progress.PopularBuilder = math.min(3, math.floor(prof.TotalLikesReceived))
+	ready.PopularBuilder = (prof.TotalLikesReceived >= 3)
 
 	for achId in pairs(VALID_ACHIEVEMENTS) do
 		if prof.ClaimedAchievements[achId] == true then

@@ -7,7 +7,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -57,8 +59,19 @@ local function addCorner(obj: GuiObject, r: number)
 	c.Parent = obj
 end
 
--- Hệ thống Âm Thanh Phản Hồi UI/Xưởng qua SoundService:PlayLocalSound (phát chồng mượt khi vuốt vẽ, 0 rác Instance!)
+local function addGlossGradient(obj: GuiObject, topCol: Color3, botCol: Color3): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(topCol, botCol)
+	g.Parent = obj
+	return g
+end
+
+-- Hệ thống Âm Thanh Phản Hồi UI/Xưởng, Nhạc Nền Động & Tắt Tiếng Toàn Cục qua SoundService:PlayLocalSound!
 local uiSfxMuted = false
+local musicMuted = false
+localPlayer:SetAttribute("AudioMuted", false)
+localPlayer:SetAttribute("MusicMuted", false)
 local lastSfxClock: { [string]: number } = {}
 local uiSfxMap: { [string]: Sound } = {}
 local uiSfxDefaultSpeed: { [string]: number } = {}
@@ -200,12 +213,13 @@ end
 local progressFill = Instance.new("Frame")
 progressFill.Name = "ProgressFill"
 progressFill.Size = UDim2.fromScale(0, 1)
-progressFill.BackgroundColor3 = Color3.fromRGB(255, 220, 75)
-progressFill.BackgroundTransparency = 0.2
+progressFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+progressFill.BackgroundTransparency = 0.14
 progressFill.BorderSizePixel = 0
 progressFill.ZIndex = 2
 progressFill.Parent = progressTrack
 addCorner(progressFill, 4)
+addGlossGradient(progressFill, Color3.fromRGB(255, 240, 115), Color3.fromRGB(255, 165, 45))
 
 local cartDot = Instance.new("Frame")
 cartDot.Name = "CartProgressDot"
@@ -240,11 +254,12 @@ bannerLbl.Font = Enum.Font.GothamBold
 bannerLbl.TextSize = 13
 bannerLbl.TextWrapped = true
 bannerLbl.TextColor3 = Color3.fromRGB(255, 230, 125)
-bannerLbl.Text = string.format("[%s] Nhập mã TURBO25 (+100 Vít), bay xuyên Cổng Bay Khu 4 & đua Bóng Ma Kỷ Lục!", GameConfig.UPDATE_VERSION_TITLE)
+bannerLbl.Text = string.format("[%s] Nhập mã FRONT30 (+150 Vít), bật OVERDRIVE x1.6 & đua Cảnh Quan 5 Khu!", GameConfig.UPDATE_VERSION_TITLE)
 bannerLbl.ZIndex = 25
 bannerLbl.Parent = gui
 addCorner(bannerLbl, 8)
 
+local bannerSlideTweenInfo = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local alertSeq = 0
 local function showBanner(msg: string, col: Color3?)
 	alertSeq += 1
@@ -252,6 +267,8 @@ local function showBanner(msg: string, col: Color3?)
 	bannerLbl.Visible = true
 	bannerLbl.Text = msg
 	bannerLbl.TextColor3 = col or Color3.fromRGB(255, 230, 125)
+	bannerLbl.Position = UDim2.new(0.5, 0, 0, 72)
+	TweenService:Create(bannerLbl, bannerSlideTweenInfo, { Position = UDim2.new(0.5, 0, 0, 86) }):Play()
 	task.delay(5.5, function()
 		if alertSeq == cur then
 			bannerLbl.Visible = false
@@ -264,7 +281,7 @@ local summaryCard = Instance.new("Frame")
 summaryCard.Name = "RunSummaryCard"
 summaryCard.AnchorPoint = Vector2.new(0, 0)
 summaryCard.Position = UDim2.new(0, 10, 0, 92)
-summaryCard.Size = UDim2.fromOffset(210, 152)
+summaryCard.Size = UDim2.fromOffset(210, 182)
 summaryCard.BackgroundColor3 = Color3.fromRGB(16, 22, 32)
 summaryCard.BackgroundTransparency = 0.08
 summaryCard.Visible = false
@@ -333,6 +350,45 @@ for idx = 1, 5 do
 	summaryLines[idx] = line
 end
 
+local lastInvitePromptClock = 0
+local function promptInviteFriends()
+	local now = os.clock()
+	if (now - lastInvitePromptClock) < 1.5 then
+		return
+	end
+	lastInvitePromptClock = now
+	playUiSfx("Click", 2.05)
+	task.spawn(function()
+		local okCan, canInvite = pcall(function()
+			return SocialService:CanSendGameInviteAsync(localPlayer)
+		end)
+		if okCan and canInvite then
+			local okPrompt = pcall(function()
+				SocialService:PromptGameInvite(localPlayer)
+			end)
+			if not okPrompt then
+				showBanner("Không thể mở bảng mời bạn bè lúc này!", Color3.fromRGB(255, 185, 95))
+			end
+		else
+			showBanner("Tính năng Mời Bạn Bè khả dụng khi chơi trực tuyến trên Roblox!", Color3.fromRGB(130, 220, 255))
+		end
+	end)
+end
+
+local inviteSummaryBtn = Instance.new("TextButton")
+inviteSummaryBtn.Name = "InviteFriendsSummaryButton"
+inviteSummaryBtn.Position = UDim2.fromOffset(10, 150)
+inviteSummaryBtn.Size = UDim2.new(1, -20, 0, 24)
+inviteSummaryBtn.BackgroundColor3 = Color3.fromRGB(40, 145, 110)
+inviteSummaryBtn.Font = Enum.Font.GothamBold
+inviteSummaryBtn.TextSize = 11
+inviteSummaryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+inviteSummaryBtn.Text = "👥 MỜI BẠN CÙNG ĐUA HÚT GIÓ"
+inviteSummaryBtn.ZIndex = 19
+inviteSummaryBtn.Parent = summaryCard
+addCorner(inviteSummaryBtn, 6)
+inviteSummaryBtn.Activated:Connect(promptInviteFriends)
+
 local summarySeq = 0
 local function showRunSummary(data: { [string]: any })
 	summarySeq += 1
@@ -349,15 +405,21 @@ local function showRunSummary(data: { [string]: any })
 	local bestTime = tonumber(data.BestFinishTimeSec) or 0
 	local isNewSpeedrun = (data.IsNewSpeedrunRecord == true)
 	local usedWarp = (data.UsedRocketWarp == true)
+	local isOverdrive = (data.IsOverdrive == true)
+	local maxAirCombo = math.floor(tonumber(data.MaxAirCombo) or 0)
 
 	if finished then
-		summaryHeader.Text = "CHINH PHỤC 1,000M!"
-		summaryHeader.TextColor3 = Color3.fromRGB(95, 250, 155)
-		summaryStroke.Color = Color3.fromRGB(85, 245, 145)
+		summaryHeader.Text = if isOverdrive then "OVERDRIVE 1,000M!!" else "CHINH PHỤC 1,000M!"
+		summaryHeader.TextColor3 = if isOverdrive then Color3.fromRGB(255, 130, 75) else Color3.fromRGB(95, 250, 155)
+		summaryStroke.Color = if isOverdrive then Color3.fromRGB(255, 95, 55) else Color3.fromRGB(85, 245, 145)
 	elseif isNewRec then
-		summaryHeader.Text = "KỶ LỤC CÁ NHÂN MỚI!"
+		summaryHeader.Text = if isOverdrive then "KỶ LỤC OVERDRIVE!" else "KỶ LỤC CÁ NHÂN MỚI!"
 		summaryHeader.TextColor3 = Color3.fromRGB(255, 225, 75)
 		summaryStroke.Color = Color3.fromRGB(255, 215, 65)
+	elseif isOverdrive then
+		summaryHeader.Text = "TỔNG KẾT OVERDRIVE x1.6"
+		summaryHeader.TextColor3 = Color3.fromRGB(255, 145, 85)
+		summaryStroke.Color = Color3.fromRGB(255, 105, 60)
 	else
 		summaryHeader.Text = "TỔNG KẾT CHUYẾN ĐI"
 		summaryHeader.TextColor3 = Color3.fromRGB(130, 225, 255)
@@ -375,10 +437,11 @@ local function showRunSummary(data: { [string]: any })
 	summaryLines[2].Text = string.format("Thời gian: %.2fs%s", elapsed, timeSuffix)
 	summaryLines[2].TextColor3 = if isNewSpeedrun then Color3.fromRGB(115, 255, 175) else Color3.fromRGB(185, 225, 250)
 
+	local comboStr = if maxAirCombo >= 2 then string.format(" (Combo x%d)", maxAirCombo) else ""
 	if initBlocks > 0 then
-		summaryLines[3].Text = string.format("Vòng: %d  |  Khối còn: %d/%d", rings, intact, initBlocks)
+		summaryLines[3].Text = string.format("Vòng: %d%s | Khối: %d/%d", rings, comboStr, intact, initBlocks)
 	else
-		summaryLines[3].Text = string.format("Vòng: %d  |  Xe Siêu Nhẹ (0 Giáp)", rings)
+		summaryLines[3].Text = string.format("Vòng: %d%s | Siêu Nhẹ", rings, comboStr)
 	end
 	summaryLines[3].TextColor3 = Color3.fromRGB(190, 220, 245)
 
@@ -395,7 +458,11 @@ local function showRunSummary(data: { [string]: any })
 	if finished or isNewRec or isNewSpeedrun then
 		playUiSfx("Reward", 1.38)
 	end
+	summaryCard.Position = UDim2.new(0, -220, 0, 92)
 	summaryCard.Visible = true
+	TweenService:Create(summaryCard, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0, 10, 0, 92),
+	}):Play()
 	task.delay(7.5, function()
 		if summarySeq == cur then
 			summaryCard.Visible = false
@@ -420,8 +487,8 @@ boardStroke.Thickness = 1.8
 boardStroke.Parent = drawBoard
 
 local boardTitle = Instance.new("TextLabel")
-boardTitle.Position = UDim2.fromOffset(14, 3)
-boardTitle.Size = UDim2.new(1, -140, 0, 24)
+boardTitle.Position = UDim2.fromOffset(12, 3)
+boardTitle.Size = UDim2.new(1, -188, 0, 24)
 boardTitle.BackgroundTransparency = 1
 boardTitle.Font = Enum.Font.GothamBold
 boardTitle.TextScaled = true
@@ -485,10 +552,10 @@ end)
 local guideLines = {
 	"• HƯỚNG XE: Cột TRÁI = Đầu xe, Cột PHẢI = Đuôi xe (bấm ⇄ để lật nhanh, ◀▶▲▼ để dịch khung).",
 	"• LINH KIỆN CHÍNH: ■ Khung (giáp) | GHẾ (lái) | ● Bánh (tối đa 6) | 🔥 Nitro (bay vực, tối đa 4).",
-	"• KHỐI ĐẶC BIỆT: ▲ Cánh (giảm rơi, max 4) | Ω Nam Châm (hút Vòng xa + thêm Vít, max 2) | ◆ Giáp (2.2x máu, giảm 55% sát thương, max 4)!",
+	"• KHỐI ĐẶC BIỆT: ▲ Cánh (max 4) | Ω Nam Châm (max 2) | ◆ Giáp (max 4, -55% dmg) | ⬆ Lò Xo Nhảy (max 2, bật [E]/R1 né đá & vực)!",
 	"• ĐƯỜNG TẮT & CỔNG BAY: Rẽ PHẢI ở 400M leo Cầu Băng (+80 Vít); phi Dốc Giữa ở 600M xuyên 2 Cổng Bay (+35% Nitro & +40 Vít)!",
-	"• ĐUA NHÓM & BÓNG MA: Bám đuôi xe khác kích Hút Gió; phá đảo 1000M mở khóa Bóng Ma Kỷ Lục; đổi Sơn Xe & Top Xe trong Xưởng!",
-	"• PHÍM TẮT PC: [B] Bảng Vẽ | [F] Giữ Nitro | [R] Về Xưởng | [Ctrl+Z] Hoàn Tác | W/A/S/D Lái Xe.",
+	"• ĐUA PHÒNG & OVERDRIVE: Bật 🔥 OD x1.6 (sát thương x1.65, thưởng x1.6 Vít!), ăn vòng liên tiếp kích Combo x4 & tặng 👍 Xe Top (+Vít)!",
+	"• PHÍM TẮT PC & TAY CẦM: [B]/D-Pad Lên Bảng Vẽ | [F]/X Nitro | [E]/R1 Lò Xo | [G]/L1 Lật Xe | [R]/Y Về Xưởng | 🎵 Nhạc | 🔊 Âm.",
 }
 for idx, tipText in ipairs(guideLines) do
 	local tl = Instance.new("TextLabel")
@@ -506,15 +573,29 @@ for idx, tipText in ipairs(guideLines) do
 	addCorner(tl, 7)
 end
 
+local inviteHeaderBtn = Instance.new("TextButton")
+inviteHeaderBtn.Name = "InviteFriendsHeaderButton"
+inviteHeaderBtn.AnchorPoint = Vector2.new(1, 0)
+inviteHeaderBtn.Position = UDim2.new(1, -148, 0, 4)
+inviteHeaderBtn.Size = UDim2.fromOffset(24, 22)
+inviteHeaderBtn.BackgroundColor3 = Color3.fromRGB(38, 138, 102)
+inviteHeaderBtn.Font = Enum.Font.GothamBold
+inviteHeaderBtn.TextSize = 11
+inviteHeaderBtn.TextColor3 = Color3.fromRGB(240, 255, 248)
+inviteHeaderBtn.Text = "👥"
+inviteHeaderBtn.Parent = drawBoard
+addCorner(inviteHeaderBtn, 6)
+inviteHeaderBtn.Activated:Connect(promptInviteFriends)
+
 local ghostHidden = false
 local toggleGhostBtn = Instance.new("TextButton")
 toggleGhostBtn.Name = "ToggleGhostButton"
 toggleGhostBtn.AnchorPoint = Vector2.new(1, 0)
-toggleGhostBtn.Position = UDim2.new(1, -98, 0, 4)
-toggleGhostBtn.Size = UDim2.fromOffset(26, 22)
+toggleGhostBtn.Position = UDim2.new(1, -120, 0, 4)
+toggleGhostBtn.Size = UDim2.fromOffset(24, 22)
 toggleGhostBtn.BackgroundColor3 = Color3.fromRGB(48, 128, 148)
 toggleGhostBtn.Font = Enum.Font.GothamBold
-toggleGhostBtn.TextSize = 12
+toggleGhostBtn.TextSize = 11
 toggleGhostBtn.TextColor3 = Color3.fromRGB(235, 250, 255)
 toggleGhostBtn.Text = "👻"
 toggleGhostBtn.Parent = drawBoard
@@ -534,8 +615,8 @@ end)
 local guideToggleBtn = Instance.new("TextButton")
 guideToggleBtn.Name = "ToggleQuickTipsButton"
 guideToggleBtn.AnchorPoint = Vector2.new(1, 0)
-guideToggleBtn.Position = UDim2.new(1, -70, 0, 4)
-guideToggleBtn.Size = UDim2.fromOffset(24, 22)
+guideToggleBtn.Position = UDim2.new(1, -94, 0, 4)
+guideToggleBtn.Size = UDim2.fromOffset(22, 22)
 guideToggleBtn.BackgroundColor3 = Color3.fromRGB(48, 118, 178)
 guideToggleBtn.Font = Enum.Font.GothamBlack
 guideToggleBtn.TextSize = 12
@@ -548,20 +629,45 @@ guideToggleBtn.Activated:Connect(function()
 	guideModal.Visible = not guideModal.Visible
 end)
 
+local toggleMusicBtn = Instance.new("TextButton")
+toggleMusicBtn.Name = "ToggleBgmButton"
+toggleMusicBtn.AnchorPoint = Vector2.new(1, 0)
+toggleMusicBtn.Position = UDim2.new(1, -66, 0, 4)
+toggleMusicBtn.Size = UDim2.fromOffset(24, 22)
+toggleMusicBtn.BackgroundColor3 = Color3.fromRGB(58, 92, 142)
+toggleMusicBtn.Font = Enum.Font.GothamBold
+toggleMusicBtn.TextSize = 11
+toggleMusicBtn.TextColor3 = Color3.fromRGB(235, 248, 255)
+toggleMusicBtn.Text = "🎵"
+toggleMusicBtn.Parent = drawBoard
+addCorner(toggleMusicBtn, 6)
+toggleMusicBtn.Activated:Connect(function()
+	musicMuted = not musicMuted
+	localPlayer:SetAttribute("MusicMuted", musicMuted)
+	toggleMusicBtn.BackgroundColor3 = if musicMuted then Color3.fromRGB(84, 62, 68) else Color3.fromRGB(58, 92, 142)
+	toggleMusicBtn.TextTransparency = if musicMuted then 0.45 else 0
+	playUiSfx("Click", if musicMuted then 1.8 else 2.25)
+	showBanner(
+		if musicMuted then "Đã TẮT Nhạc Nền Động (vẫn giữ nguyên âm thanh động cơ & UI)!" else "Đã BẬT Nhạc Nền Động!",
+		Color3.fromRGB(130, 235, 255)
+	)
+end)
+
 local muteSfxBtn = Instance.new("TextButton")
 muteSfxBtn.Name = "ToggleUiSfxButton"
 muteSfxBtn.AnchorPoint = Vector2.new(1, 0)
-muteSfxBtn.Position = UDim2.new(1, -40, 0, 4)
-muteSfxBtn.Size = UDim2.fromOffset(26, 22)
+muteSfxBtn.Position = UDim2.new(1, -38, 0, 4)
+muteSfxBtn.Size = UDim2.fromOffset(24, 22)
 muteSfxBtn.BackgroundColor3 = Color3.fromRGB(45, 72, 108)
 muteSfxBtn.Font = Enum.Font.GothamBold
-muteSfxBtn.TextSize = 12
+muteSfxBtn.TextSize = 11
 muteSfxBtn.TextColor3 = Color3.fromRGB(230, 245, 255)
 muteSfxBtn.Text = "🔊"
 muteSfxBtn.Parent = drawBoard
 addCorner(muteSfxBtn, 6)
 muteSfxBtn.Activated:Connect(function()
 	uiSfxMuted = not uiSfxMuted
+	localPlayer:SetAttribute("AudioMuted", uiSfxMuted)
 	muteSfxBtn.Text = if uiSfxMuted then "🔇" else "🔊"
 	muteSfxBtn.BackgroundColor3 = if uiSfxMuted then Color3.fromRGB(95, 55, 58) else Color3.fromRGB(45, 72, 108)
 	if not uiSfxMuted then
@@ -572,7 +678,7 @@ end)
 local closeBoardBtn = Instance.new("TextButton")
 closeBoardBtn.AnchorPoint = Vector2.new(1, 0)
 closeBoardBtn.Position = UDim2.new(1, -8, 0, 4)
-closeBoardBtn.Size = UDim2.fromOffset(28, 22)
+closeBoardBtn.Size = UDim2.fromOffset(26, 22)
 closeBoardBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 55)
 closeBoardBtn.Font = Enum.Font.GothamBold
 closeBoardBtn.TextSize = 13
@@ -815,6 +921,8 @@ local function refreshBlueprintHologram()
 					makeHoloPart("HoloMagnet", Vector3.new(width * 0.72, cellS * 0.92, cellS * 0.92), CFrame.new(wPos), Color3.fromRGB(220, 85, 245), nil, 0.32)
 				elseif val == GameConfig.CELL_TYPES.BumperBlock then
 					makeHoloPart("HoloBumper", Vector3.new(width, cellS * 1.04, cellS * 1.06), CFrame.new(wPos), Color3.fromRGB(245, 155, 55), nil, 0.34)
+				elseif val == GameConfig.CELL_TYPES.SpringBlock then
+					makeHoloPart("HoloSpring", Vector3.new(width * 0.72, cellS * 0.94, cellS * 0.94), CFrame.new(wPos), Color3.fromRGB(165, 245, 75), nil, 0.32)
 				elseif val == GameConfig.CELL_TYPES.GliderWing then
 					local wingSpan = 4.2
 					for _, side in ipairs({ -1, 1 }) do
@@ -909,6 +1017,7 @@ local function refreshGridVisuals()
 	local wingCnt = 0
 	local magCnt = 0
 	local bmpCnt = 0
+	local sprCnt = 0
 	local minWheelRow = GameConfig.GRID_ROWS + 1
 	local minSolidRow = GameConfig.GRID_ROWS + 1
 	local minWheelCol = GameConfig.GRID_COLS + 1
@@ -978,6 +1087,12 @@ local function refreshGridVisuals()
 				totalWeight += 1.4
 				btn.BackgroundColor3 = Color3.fromRGB(225, 135, 45)
 				btn.Text = "◆"
+			elseif val == GameConfig.CELL_TYPES.SpringBlock then
+				sprCnt += 1
+				weightedColSum += c * 1.1
+				totalWeight += 1.1
+				btn.BackgroundColor3 = Color3.fromRGB(145, 225, 65)
+				btn.Text = "⬆"
 			end
 		end
 	end
@@ -1002,7 +1117,7 @@ local function refreshGridVisuals()
 	end
 	if #warnLabel > 0 then
 		boardTitle.Text = string.format(
-			"⚠ %s | Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d",
+			"⚠ %s | Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d ⬆%d",
 			warnLabel,
 			used,
 			maxBlockQuota,
@@ -1010,19 +1125,21 @@ local function refreshGridVisuals()
 			nitroCnt,
 			wingCnt,
 			magCnt,
-			bmpCnt
+			bmpCnt,
+			sprCnt
 		)
 		boardTitle.TextColor3 = Color3.fromRGB(255, 195, 95)
 	else
 		boardTitle.Text = string.format(
-			"Mực %d/%d | Bánh %d | Nitro %d | Cánh %d | Ω%d | ◆%d",
+			"Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d ⬆%d",
 			used,
 			maxBlockQuota,
 			wheelCnt,
 			nitroCnt,
 			wingCnt,
 			magCnt,
-			bmpCnt
+			bmpCnt,
+			sprCnt
 		)
 		boardTitle.TextColor3 = Color3.fromRGB(130, 225, 255)
 	end
@@ -1111,6 +1228,14 @@ local function paintCell(col: number, row: number)
 		return
 	end
 
+	if currentBrush == GameConfig.CELL_TYPES.SpringBlock and countCellsOfType(GameConfig.CELL_TYPES.SpringBlock) >= GameConfig.MAX_SPRING_BLOCKS then
+		showBanner(
+			string.format("Tối đa %d Khối Lò Xo Nhảy (⬆) mỗi xe!", GameConfig.MAX_SPRING_BLOCKS),
+			Color3.fromRGB(175, 250, 95)
+		)
+		return
+	end
+
 	if strokeSnapshotPending then
 		strokeSnapshotPending = false
 		pushUndoSnapshot()
@@ -1131,7 +1256,7 @@ local function paintCell(col: number, row: number)
 	refreshGridVisuals()
 end
 
--- Thanh Gara 3 Khe Bản Vẽ Cá Nhân (Khe 1 | Khe 2 | Khe 3 | [Lưu Khe])
+-- Thanh Gara 4 Khe Bản Vẽ Cá Nhân (Khe 1..3 + Khe 4 Mở Rộng | Lưu | Top Xe | 👍 Top)
 local garageBar = Instance.new("Frame")
 garageBar.Name = "GarageSlotsBar"
 garageBar.Position = UDim2.fromOffset(15, 30)
@@ -1139,24 +1264,25 @@ garageBar.Size = UDim2.fromOffset(440, 26)
 garageBar.BackgroundTransparency = 1
 garageBar.Parent = drawBoard
 
+local unlockedSlotCount = GameConfig.BASE_BLUEPRINT_SLOT_COUNT
 local slotBtns: { [number]: TextButton } = {}
 local saveSlotBtn = Instance.new("TextButton")
 saveSlotBtn.Name = "SaveSlotButton"
 saveSlotBtn.Position = UDim2.fromOffset(270, 0)
-saveSlotBtn.Size = UDim2.fromOffset(90, 26)
+saveSlotBtn.Size = UDim2.fromOffset(64, 26)
 saveSlotBtn.BackgroundColor3 = Color3.fromRGB(35, 145, 165)
 saveSlotBtn.Font = Enum.Font.GothamBold
 saveSlotBtn.TextSize = 10
 saveSlotBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-saveSlotBtn.Text = "Lưu Khe 1"
+saveSlotBtn.Text = "Lưu #1"
 saveSlotBtn.Parent = garageBar
 addCorner(saveSlotBtn, 6)
 
 local lastCopyTopClientClock = 0
 local copyTopBtn = Instance.new("TextButton")
 copyTopBtn.Name = "CopyRoomTopButton"
-copyTopBtn.Position = UDim2.fromOffset(364, 0)
-copyTopBtn.Size = UDim2.fromOffset(76, 26)
+copyTopBtn.Position = UDim2.fromOffset(338, 0)
+copyTopBtn.Size = UDim2.fromOffset(54, 26)
 copyTopBtn.BackgroundColor3 = Color3.fromRGB(185, 125, 30)
 copyTopBtn.Font = Enum.Font.GothamBold
 copyTopBtn.TextSize = 10
@@ -1175,22 +1301,53 @@ copyTopBtn.Activated:Connect(function()
 	RemotesInit.GetEvent("CopyRoomTopRequest"):FireServer()
 end)
 
+local lastVoteTopClientClock = 0
+local voteTopBtn = Instance.new("TextButton")
+voteTopBtn.Name = "VoteChampionButton"
+voteTopBtn.Position = UDim2.fromOffset(396, 0)
+voteTopBtn.Size = UDim2.fromOffset(44, 26)
+voteTopBtn.BackgroundColor3 = Color3.fromRGB(195, 62, 118)
+voteTopBtn.Font = Enum.Font.GothamBold
+voteTopBtn.TextSize = 10
+voteTopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+voteTopBtn.Text = "👍Top"
+voteTopBtn.Parent = garageBar
+addCorner(voteTopBtn, 6)
+voteTopBtn.Activated:Connect(function()
+	local now = os.clock()
+	if (now - lastVoteTopClientClock) < GameConfig.CHAMPION_VOTE.CooldownSec then
+		showBanner("Đợi vài giây trước khi bình chọn tiếp nhé!", Color3.fromRGB(255, 200, 95))
+		return
+	end
+	lastVoteTopClientClock = now
+	playUiSfx("Click", 2.3)
+	RemotesInit.GetEvent("VoteChampionCartRequest"):FireServer()
+end)
+
 local function refreshGarageSlotButtons()
 	for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 		local btn = slotBtns[slotIdx]
 		if btn then
+			local locked = (slotIdx > unlockedSlotCount)
 			local cells = savedSlots[slotIdx]
 			local count = if cells then #cells else 0
-			local isSelected = (slotIdx == selectedSlot)
-			btn.Text = if count >= 3
-				then string.format("Khe %d (%d)", slotIdx, count)
-				else string.format("Khe %d (Trống)", slotIdx)
-			if isSelected then
-				btn.BackgroundColor3 = Color3.fromRGB(48, 108, 175)
-			elseif count >= 3 then
-				btn.BackgroundColor3 = Color3.fromRGB(34, 48, 68)
+			local isSelected = (slotIdx == selectedSlot) and not locked
+			if locked then
+				btn.Text = string.format("Khe %d 🔒", slotIdx)
+				btn.BackgroundColor3 = Color3.fromRGB(40, 34, 48)
+				btn.TextColor3 = Color3.fromRGB(175, 165, 195)
 			else
-				btn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
+				btn.Text = if count >= 3
+					then string.format("Khe %d(%d)", slotIdx, count)
+					else string.format("Khe %d", slotIdx)
+				btn.TextColor3 = Color3.fromRGB(235, 245, 255)
+				if isSelected then
+					btn.BackgroundColor3 = Color3.fromRGB(48, 108, 175)
+				elseif count >= 3 then
+					btn.BackgroundColor3 = Color3.fromRGB(34, 48, 68)
+				else
+					btn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
+				end
 			end
 			local stroke = btn:FindFirstChildOfClass("UIStroke")
 			if stroke then
@@ -1198,7 +1355,7 @@ local function refreshGarageSlotButtons()
 			end
 		end
 	end
-	saveSlotBtn.Text = string.format("Lưu Khe %d", selectedSlot)
+	saveSlotBtn.Text = string.format("Lưu #%d", selectedSlot)
 end
 
 local gridContainer = Instance.new("Frame")
@@ -1273,7 +1430,7 @@ UserInputService.InputChanged:Connect(function(inp: InputObject)
 	end
 end)
 
--- Thanh chọn 8 Cọ Vẽ (gồm Cánh Lượn, Nam Châm & Giáp Giảm Chấn Update 2.0)
+-- Thanh chọn 9 Cọ Vẽ (gồm Cánh Lượn, Nam Châm, Giáp Giảm Chấn & Lò Xo Nhảy Update 2.8)
 local brushBar = Instance.new("Frame")
 brushBar.Position = UDim2.fromOffset(15, 252)
 brushBar.Size = UDim2.fromOffset(440, 34)
@@ -1281,14 +1438,15 @@ brushBar.BackgroundTransparency = 1
 brushBar.Parent = drawBoard
 
 local brushSpecs = {
-	{ Type = GameConfig.CELL_TYPES.Frame, Label = "1. Khung", Color = Color3.fromRGB(165, 120, 70) },
-	{ Type = GameConfig.CELL_TYPES.Seat, Label = "2. Ghế", Color = Color3.fromRGB(55, 145, 225) },
-	{ Type = GameConfig.CELL_TYPES.Wheel, Label = "3. Bánh", Color = Color3.fromRGB(45, 175, 100) },
-	{ Type = GameConfig.CELL_TYPES.Thruster, Label = "4. Nitro", Color = Color3.fromRGB(215, 60, 45) },
-	{ Type = GameConfig.CELL_TYPES.GliderWing, Label = "5. Cánh ▲", Color = Color3.fromRGB(70, 195, 255) },
-	{ Type = GameConfig.CELL_TYPES.MagnetBlock, Label = "6. NamChâm", Color = Color3.fromRGB(185, 60, 210) },
-	{ Type = GameConfig.CELL_TYPES.BumperBlock, Label = "7. Giáp ◆", Color = Color3.fromRGB(220, 130, 40) },
-	{ Type = GameConfig.CELL_TYPES.Empty, Label = "8. Tẩy", Color = Color3.fromRGB(90, 95, 110) },
+	{ Type = GameConfig.CELL_TYPES.Frame, Label = "1.Khung", Color = Color3.fromRGB(165, 120, 70) },
+	{ Type = GameConfig.CELL_TYPES.Seat, Label = "2.Ghế", Color = Color3.fromRGB(55, 145, 225) },
+	{ Type = GameConfig.CELL_TYPES.Wheel, Label = "3.Bánh", Color = Color3.fromRGB(45, 175, 100) },
+	{ Type = GameConfig.CELL_TYPES.Thruster, Label = "4.Nitro", Color = Color3.fromRGB(215, 60, 45) },
+	{ Type = GameConfig.CELL_TYPES.GliderWing, Label = "5.Cánh▲", Color = Color3.fromRGB(70, 195, 255) },
+	{ Type = GameConfig.CELL_TYPES.MagnetBlock, Label = "6.HútΩ", Color = Color3.fromRGB(185, 60, 210) },
+	{ Type = GameConfig.CELL_TYPES.BumperBlock, Label = "7.Giáp◆", Color = Color3.fromRGB(220, 130, 40) },
+	{ Type = GameConfig.CELL_TYPES.SpringBlock, Label = "8.LòXo⬆", Color = Color3.fromRGB(120, 190, 42) },
+	{ Type = GameConfig.CELL_TYPES.Empty, Label = "9.Tẩy", Color = Color3.fromRGB(90, 95, 110) },
 }
 
 local brushBtns: { TextButton } = {}
@@ -1299,12 +1457,17 @@ for idx, sp in ipairs(brushSpecs) do
 	b.Size = UDim2.new(brushSlotWidth, -4, 1, 0)
 	b.BackgroundColor3 = sp.Color
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 8
+	b.TextScaled = true
 	b.TextWrapped = true
 	b.TextColor3 = Color3.fromRGB(255, 255, 255)
 	b.Text = sp.Label
 	b.Parent = brushBar
 	addCorner(b, 7)
+
+	local bConstraint = Instance.new("UITextSizeConstraint")
+	bConstraint.MinTextSize = 7
+	bConstraint.MaxTextSize = 9
+	bConstraint.Parent = b
 
 	local st = Instance.new("UIStroke")
 	st.Color = Color3.fromRGB(255, 255, 255)
@@ -1364,15 +1527,20 @@ loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.StarterBuggy, false)
 for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 	local slotBtn = Instance.new("TextButton")
 	slotBtn.Name = "BlueprintSlotBtn_" .. tostring(slotIdx)
-	slotBtn.Position = UDim2.fromOffset((slotIdx - 1) * 90, 0)
-	slotBtn.Size = UDim2.fromOffset(86, 26)
+	slotBtn.Position = UDim2.fromOffset((slotIdx - 1) * 67, 0)
+	slotBtn.Size = UDim2.fromOffset(64, 26)
 	slotBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
 	slotBtn.Font = Enum.Font.GothamBold
-	slotBtn.TextSize = 10
+	slotBtn.TextScaled = true
 	slotBtn.TextColor3 = Color3.fromRGB(235, 245, 255)
-	slotBtn.Text = string.format("Khe %d (Trống)", slotIdx)
+	slotBtn.Text = string.format("Khe %d", slotIdx)
 	slotBtn.Parent = garageBar
 	addCorner(slotBtn, 6)
+
+	local slotCstr = Instance.new("UITextSizeConstraint")
+	slotCstr.MinTextSize = 8
+	slotCstr.MaxTextSize = 10
+	slotCstr.Parent = slotBtn
 
 	local slotStroke = Instance.new("UIStroke")
 	slotStroke.Color = Color3.fromRGB(115, 225, 255)
@@ -1380,6 +1548,14 @@ for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 	slotStroke.Parent = slotBtn
 
 	slotBtn.Activated:Connect(function()
+		if slotIdx > unlockedSlotCount then
+			playUiSfx("Click", 1.65)
+			showBanner(
+				string.format("Khe %d đang khóa! Mở NÂNG CẤP (450 Ốc Vít hoặc VIP) để mở rộng Gara Khe 4!", slotIdx),
+				Color3.fromRGB(255, 195, 95)
+			)
+			return
+		end
 		selectedSlot = slotIdx
 		playUiSfx("Click", 2.0 + slotIdx * 0.08)
 		refreshGarageSlotButtons()
@@ -1392,7 +1568,7 @@ for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 			)
 		else
 			showBanner(
-				string.format("Khe %d đang trống — Vẽ xe hoặc bấm [Lưu Khe %d] để lưu thiết kế hiện tại!", slotIdx, slotIdx),
+				string.format("Khe %d đang trống — Vẽ xe hoặc bấm [Lưu #%d] để lưu thiết kế hiện tại!", slotIdx, slotIdx),
 				Color3.fromRGB(255, 220, 120)
 			)
 		end
@@ -1595,54 +1771,38 @@ drawBoard:GetPropertyChangedSignal("Visible"):Connect(function()
 	refreshBlueprintHologram()
 end)
 
-local preset1Btn = Instance.new("TextButton")
-preset1Btn.Position = UDim2.fromOffset(15, 322)
-preset1Btn.Size = UDim2.fromOffset(68, 38)
-preset1Btn.BackgroundColor3 = Color3.fromRGB(55, 95, 145)
-preset1Btn.Font = Enum.Font.GothamBold
-preset1Btn.TextSize = 10
-preset1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset1Btn.Text = "Tân Thủ"
-preset1Btn.Parent = drawBoard
-addCorner(preset1Btn, 8)
-preset1Btn.Activated:Connect(function()
-	playUiSfx("Click", 1.95)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.StarterBuggy, true)
-end)
+local function makePresetBtn(x: number, w: number, bg: Color3, label: string, presetKey: string)
+	local b = Instance.new("TextButton")
+	b.Position = UDim2.fromOffset(x, 322)
+	b.Size = UDim2.fromOffset(w, 38)
+	b.BackgroundColor3 = bg
+	b.Font = Enum.Font.GothamBold
+	b.TextScaled = true
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.Text = label
+	b.Parent = drawBoard
+	addCorner(b, 8)
+	local c = Instance.new("UITextSizeConstraint")
+	c.MinTextSize = 8
+	c.MaxTextSize = 10
+	c.Parent = b
+	b.Activated:Connect(function()
+		playUiSfx("Click", 2.05)
+		local p = GameConfig.PRESET_BLUEPRINTS[presetKey]
+		if p then
+			loadPresetIntoGrid(p, true)
+		end
+	end)
+end
 
-local preset2Btn = Instance.new("TextButton")
-preset2Btn.Position = UDim2.fromOffset(87, 322)
-preset2Btn.Size = UDim2.fromOffset(68, 38)
-preset2Btn.BackgroundColor3 = Color3.fromRGB(115, 65, 155)
-preset2Btn.Font = Enum.Font.GothamBold
-preset2Btn.TextSize = 10
-preset2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset2Btn.Text = "Tên Lửa"
-preset2Btn.Parent = drawBoard
-addCorner(preset2Btn, 8)
-preset2Btn.Activated:Connect(function()
-	playUiSfx("Click", 2.05)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.RocketTank, true)
-end)
-
-local preset3Btn = Instance.new("TextButton")
-preset3Btn.Position = UDim2.fromOffset(159, 322)
-preset3Btn.Size = UDim2.fromOffset(72, 38)
-preset3Btn.BackgroundColor3 = Color3.fromRGB(40, 128, 168)
-preset3Btn.Font = Enum.Font.GothamBold
-preset3Btn.TextSize = 10
-preset3Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset3Btn.Text = "Tàu Lượn"
-preset3Btn.Parent = drawBoard
-addCorner(preset3Btn, 8)
-preset3Btn.Activated:Connect(function()
-	playUiSfx("Click", 2.15)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.SkyGlider, true)
-end)
+makePresetBtn(15, 50, Color3.fromRGB(55, 95, 145), "Tân Thủ", "StarterBuggy")
+makePresetBtn(68, 50, Color3.fromRGB(115, 65, 155), "Tên Lửa", "RocketTank")
+makePresetBtn(121, 54, Color3.fromRGB(40, 128, 168), "Tàu Lượn", "SkyGlider")
+makePresetBtn(178, 48, Color3.fromRGB(92, 158, 42), "Lò Xo", "SpringHopper")
 
 local clearBtn = Instance.new("TextButton")
-clearBtn.Position = UDim2.fromOffset(235, 322)
-clearBtn.Size = UDim2.fromOffset(50, 38)
+clearBtn.Position = UDim2.fromOffset(229, 322)
+clearBtn.Size = UDim2.fromOffset(38, 38)
 clearBtn.BackgroundColor3 = Color3.fromRGB(140, 55, 55)
 clearBtn.Font = Enum.Font.GothamBold
 clearBtn.TextSize = 10
@@ -1655,16 +1815,67 @@ clearBtn.Activated:Connect(function()
 	loadPresetIntoGrid({}, true)
 end)
 
+local overdriveSelected = false
+local overdriveToggleBtn = Instance.new("TextButton")
+overdriveToggleBtn.Name = "OverdriveToggleButton"
+overdriveToggleBtn.Position = UDim2.fromOffset(271, 322)
+overdriveToggleBtn.Size = UDim2.fromOffset(68, 38)
+overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 46, 62)
+overdriveToggleBtn.Font = Enum.Font.GothamBlack
+overdriveToggleBtn.TextScaled = true
+overdriveToggleBtn.TextColor3 = Color3.fromRGB(220, 195, 185)
+overdriveToggleBtn.Text = "🔥OD x1.6\nTẮT"
+overdriveToggleBtn.Parent = drawBoard
+addCorner(overdriveToggleBtn, 8)
+
+local odCstr = Instance.new("UITextSizeConstraint")
+odCstr.MinTextSize = 8
+odCstr.MaxTextSize = 10
+odCstr.Parent = overdriveToggleBtn
+
+local odStroke = Instance.new("UIStroke")
+odStroke.Color = Color3.fromRGB(255, 105, 55)
+odStroke.Thickness = 0
+odStroke.Parent = overdriveToggleBtn
+
 local launchBtn = Instance.new("TextButton")
-launchBtn.Position = UDim2.fromOffset(291, 322)
-launchBtn.Size = UDim2.fromOffset(164, 38)
-launchBtn.BackgroundColor3 = Color3.fromRGB(45, 185, 85)
-launchBtn.Font = Enum.Font.GothamBold
-launchBtn.TextSize = 13
+launchBtn.Position = UDim2.fromOffset(343, 322)
+launchBtn.Size = UDim2.fromOffset(112, 38)
+launchBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+launchBtn.Font = Enum.Font.GothamBlack
+launchBtn.TextScaled = true
 launchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-launchBtn.Text = "PHÓNG XE NGAY!"
+launchBtn.Text = "PHÓNG XE!"
 launchBtn.Parent = drawBoard
 addCorner(launchBtn, 8)
+
+local launchCstr = Instance.new("UITextSizeConstraint")
+launchCstr.MinTextSize = 10
+launchCstr.MaxTextSize = 13
+launchCstr.Parent = launchBtn
+
+local launchGrad = addGlossGradient(launchBtn, Color3.fromRGB(65, 215, 105), Color3.fromRGB(32, 148, 68))
+
+overdriveToggleBtn.Activated:Connect(function()
+	overdriveSelected = not overdriveSelected
+	playUiSfx("Click", if overdriveSelected then 2.35 else 1.85)
+	if overdriveSelected then
+		overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(195, 58, 38)
+		overdriveToggleBtn.TextColor3 = Color3.fromRGB(255, 238, 195)
+		overdriveToggleBtn.Text = "🔥OD x1.6\nBẬT!"
+		odStroke.Thickness = 1.8
+		launchBtn.Text = "PHÓNG OD!"
+		launchGrad.Color = ColorSequence.new(Color3.fromRGB(255, 118, 52), Color3.fromRGB(195, 42, 32))
+		showBanner("ĐÃ BẬT OVERDRIVE x1.6! Sát thương x1.65 & toàn bộ Ốc Vít thu hoạch nhân x1.6!", Color3.fromRGB(255, 125, 75))
+	else
+		overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 46, 62)
+		overdriveToggleBtn.TextColor3 = Color3.fromRGB(220, 195, 185)
+		overdriveToggleBtn.Text = "🔥OD x1.6\nTẮT"
+		odStroke.Thickness = 0
+		launchBtn.Text = "PHÓNG XE!"
+		launchGrad.Color = ColorSequence.new(Color3.fromRGB(65, 215, 105), Color3.fromRGB(32, 148, 68))
+	end
+end)
 
 launchBtn.Activated:Connect(function()
 	local payload = buildCurrentPayload()
@@ -1677,7 +1888,7 @@ launchBtn.Activated:Connect(function()
 		resetLocalNitroState(false)
 	end
 	drawBoard.Visible = false
-	RemotesInit.GetEvent("SpawnDrawnCartRequest"):FireServer(payload)
+	RemotesInit.GetEvent("SpawnDrawnCartRequest"):FireServer(payload, overdriveSelected)
 end)
 
 -- 4. Cụm 4 Nút Thao Tác Nhanh Gọn Giữa Dưới (Rộng 392px để nhường trọn 2 góc trái/phải cho Phím Lái Xe Mobile!)
@@ -1707,6 +1918,44 @@ local btnOpenDraw = makeActionBtn(1, "BẢNG VẼ [B]", Color3.fromRGB(45, 130, 
 local btnNitro = makeActionBtn(2, "GIỮ NITRO [F]", Color3.fromRGB(220, 85, 35))
 local btnRecall = makeActionBtn(3, "VỀ XƯỞNG [R]", Color3.fromRGB(50, 155, 95))
 local btnShop = makeActionBtn(4, "NÂNG CẤP", Color3.fromRGB(140, 65, 190))
+addGlossGradient(btnNitro, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 190, 185))
+
+-- Dải nút kỹ năng gọn phía trên bottomRow (chỉ hiện khi đang lái xe, nằm giữa dưới tránh hoàn toàn phím lái Mobile!)
+local driveSkillRow = Instance.new("Frame")
+driveSkillRow.Name = "DriveSkillRow"
+driveSkillRow.AnchorPoint = Vector2.new(0.5, 1)
+driveSkillRow.Position = UDim2.new(0.5, 0, 1, -64)
+driveSkillRow.Size = UDim2.fromOffset(264, 28)
+driveSkillRow.BackgroundTransparency = 1
+driveSkillRow.Visible = false
+driveSkillRow.Parent = gui
+
+local btnFlipCart = Instance.new("TextButton")
+btnFlipCart.Name = "FlipCartButton"
+btnFlipCart.AnchorPoint = Vector2.new(0.5, 0)
+btnFlipCart.Position = UDim2.new(0.5, 0, 0, 0)
+btnFlipCart.Size = UDim2.fromOffset(124, 28)
+btnFlipCart.BackgroundColor3 = Color3.fromRGB(36, 132, 168)
+btnFlipCart.Font = Enum.Font.GothamBold
+btnFlipCart.TextSize = 11
+btnFlipCart.TextColor3 = Color3.fromRGB(240, 252, 255)
+btnFlipCart.Text = "↻ LẬT XE [G]"
+btnFlipCart.Parent = driveSkillRow
+addCorner(btnFlipCart, 8)
+
+local btnSpringJump = Instance.new("TextButton")
+btnSpringJump.Name = "SpringJumpButton"
+btnSpringJump.AnchorPoint = Vector2.new(1, 0)
+btnSpringJump.Position = UDim2.new(1, 0, 0, 0)
+btnSpringJump.Size = UDim2.fromOffset(128, 28)
+btnSpringJump.BackgroundColor3 = Color3.fromRGB(95, 185, 42)
+btnSpringJump.Font = Enum.Font.GothamBold
+btnSpringJump.TextSize = 11
+btnSpringJump.TextColor3 = Color3.fromRGB(245, 255, 230)
+btnSpringJump.Text = "⬆ LÒ XO [E]"
+btnSpringJump.Visible = false
+btnSpringJump.Parent = driveSkillRow
+addCorner(btnSpringJump, 8)
 
 -- 5. Bảng Shop Nâng Cấp Ốc Vít Vàng, Màu Lửa Nitro, Giftcode & VIP Robux
 local shopModal = Instance.new("Frame")
@@ -1765,7 +2014,7 @@ giftcodeInput.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
 giftcodeInput.Font = Enum.Font.GothamBold
 giftcodeInput.TextSize = 12
 giftcodeInput.TextColor3 = Color3.fromRGB(245, 250, 255)
-giftcodeInput.PlaceholderText = "Nhập Giftcode (VD: TURBO25, ICE100, DRAW1000)..."
+giftcodeInput.PlaceholderText = "Nhập Giftcode (VD: FRONT30, SPRING28, DRAW1000)..."
 giftcodeInput.PlaceholderColor3 = Color3.fromRGB(145, 160, 185)
 giftcodeInput.Text = ""
 giftcodeInput.ClearTextOnFocus = false
@@ -1903,6 +2152,10 @@ local rowTurbo = addShopRow("[ỐC VÍT: 250] Động Cơ Phản Lực Cấp 2 (
 	RemotesInit.GetEvent("BuyUpgradeRequest"):FireServer("TurboNitroUpgrade")
 end)
 
+local rowExtraGarage = addShopRow("[ỐC VÍT: 450] Mở Rộng Gara Khe 4 (Lưu Thêm Bản Vẽ Thứ 4)", Color3.fromRGB(52, 118, 165), function()
+	RemotesInit.GetEvent("BuyUpgradeRequest"):FireServer("ExtraGarageSlotUpgrade")
+end)
+
 local rowFlamePlasma = addShopRow("[ỐC VÍT: 180] Màu Lửa Nitro: Lửa Xanh Điện Tử", Color3.fromRGB(35, 120, 210), function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("PlasmaBlue")
 end)
@@ -1929,6 +2182,14 @@ end)
 
 local rowPaintObsidian = addShopRow("[ỐC VÍT: 620] Sơn Khung Xe: Sơn Đen Carbon Neon", Color3.fromRGB(42, 50, 74), function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("ObsidianNeon")
+end)
+
+local rowPaintSolar = addShopRow("[ỐC VÍT: 850] Sơn Khung Xe: Sơn Hoàng Kim Mặt Trời", Color3.fromRGB(185, 138, 28), function()
+	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("SolarGold")
+end)
+
+local rowPaintEmerald = addShopRow("[ỐC VÍT: 980] Sơn Khung Xe: Sơn Lục Bảo Plasma", Color3.fromRGB(28, 152, 98), function()
+	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("PlasmaEmerald")
 end)
 
 local rowPaintDefault = addShopRow("[ĐANG DÙNG] Sơn Khung Xe: Màu Vật Liệu Gốc", Color3.fromRGB(122, 96, 66), function()
@@ -1959,14 +2220,15 @@ local rowWheels = addShopRow("[PASS] Bánh Xe Địa Hình Khổng Lồ (Bám D�
 	RemotesInit.GetEvent("ShopPurchaseRequest"):FireServer("Gamepass", "MonsterWheelsPass")
 end)
 
--- 6. Quản lý trạng thái Giữ/Nhả Nitro chống kẹt tuyệt đối trên cả Cảm Ứng Mobile lẫn Bàn Phím PC!
+-- 6. Quản lý trạng thái Giữ/Nhả Nitro chống kẹt tuyệt đối trên Cảm Ứng Mobile, Bàn Phím PC & Tay Cầm Console!
 local ctrlRemote = RemotesInit.GetEvent("CartControlEvent")
 local activeNitroPointer: InputObject? = nil
 local isNitroKeyHeld = false
+local isNitroGamepadHeld = false
 local sentNitroState = false
 
 local function updateNitroDesiredState()
-	local wantNitro = (activeNitroPointer ~= nil) or isNitroKeyHeld
+	local wantNitro = (activeNitroPointer ~= nil) or isNitroKeyHeld or isNitroGamepadHeld
 	if wantNitro ~= sentNitroState then
 		sentNitroState = wantNitro
 		btnNitro.BackgroundColor3 = if wantNitro then Color3.fromRGB(255, 145, 40) else Color3.fromRGB(220, 85, 35)
@@ -1977,6 +2239,7 @@ end
 resetLocalNitroState = function(notifyServer: boolean)
 	activeNitroPointer = nil
 	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
 	if notifyServer then
 		updateNitroDesiredState()
 	else
@@ -1985,14 +2248,32 @@ resetLocalNitroState = function(notifyServer: boolean)
 	end
 end
 
-btnOpenDraw.Activated:Connect(function()
+local function toggleDrawBoardSafe()
 	giftcodeInput:ReleaseFocus()
+	summaryCard.Visible = false
+	guideModal.Visible = false
 	shopModal.Visible = false
 	drawBoard.Visible = not drawBoard.Visible
 	if not drawBoard.Visible then
 		shareCodeInput:ReleaseFocus()
 	end
-end)
+end
+
+local function triggerRecallSafe()
+	activeNitroPointer = nil
+	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
+	updateNitroDesiredState()
+	ctrlRemote:FireServer("RecallToWorkshop")
+	shareCodeInput:ReleaseFocus()
+	giftcodeInput:ReleaseFocus()
+	summaryCard.Visible = false
+	shopModal.Visible = false
+	guideModal.Visible = false
+	drawBoard.Visible = true
+end
+
+btnOpenDraw.Activated:Connect(toggleDrawBoardSafe)
 
 btnShop.Activated:Connect(function()
 	shareCodeInput:ReleaseFocus()
@@ -2005,15 +2286,40 @@ btnShop.Activated:Connect(function()
 	end
 end)
 
-btnRecall.Activated:Connect(function()
-	activeNitroPointer = nil
-	isNitroKeyHeld = false
-	updateNitroDesiredState()
-	ctrlRemote:FireServer("RecallToWorkshop")
-	shopModal.Visible = false
-	guideModal.Visible = false
-	drawBoard.Visible = true
-end)
+btnRecall.Activated:Connect(triggerRecallSafe)
+
+local lastFlipClientReq = 0
+local function triggerFlipCartSafe()
+	if not hasActiveCart then
+		return
+	end
+	local now = os.clock()
+	if (now - lastFlipClientReq) < 0.6 then
+		return
+	end
+	lastFlipClientReq = now
+	playUiSfx("Click", 1.75)
+	ctrlRemote:FireServer("FlipCart")
+end
+btnFlipCart.Activated:Connect(triggerFlipCartSafe)
+
+local lastSpringClientReq = 0
+local hasSpringBlocksActive = false
+local function triggerSpringJumpSafe()
+	if not hasActiveCart then
+		return
+	end
+	local now = os.clock()
+	if (now - lastSpringClientReq) < 0.3 then
+		return
+	end
+	lastSpringClientReq = now
+	if hasSpringBlocksActive then
+		playUiSfx("Click", 2.35)
+	end
+	ctrlRemote:FireServer("SpringJump")
+end
+btnSpringJump.Activated:Connect(triggerSpringJumpSafe)
 
 btnNitro.InputBegan:Connect(function(inp: InputObject)
 	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -2026,21 +2332,20 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gp: boolean)
 	if gp then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B then
-		shopModal.Visible = false
-		guideModal.Visible = false
-		drawBoard.Visible = not drawBoard.Visible
+	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.DPadUp then
+		toggleDrawBoardSafe()
 	elseif input.KeyCode == Enum.KeyCode.F then
 		isNitroKeyHeld = true
 		updateNitroDesiredState()
-	elseif input.KeyCode == Enum.KeyCode.R then
-		activeNitroPointer = nil
-		isNitroKeyHeld = false
+	elseif input.KeyCode == Enum.KeyCode.ButtonX then
+		isNitroGamepadHeld = true
 		updateNitroDesiredState()
-		ctrlRemote:FireServer("RecallToWorkshop")
-		shopModal.Visible = false
-		guideModal.Visible = false
-		drawBoard.Visible = true
+	elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonY then
+		triggerRecallSafe()
+	elseif (input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.ButtonL1) and hasActiveCart then
+		triggerFlipCartSafe()
+	elseif (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonR1) and hasActiveCart then
+		triggerSpringJumpSafe()
 	elseif input.KeyCode == Enum.KeyCode.Z and drawBoard.Visible then
 		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
 			performUndo()
@@ -2061,6 +2366,9 @@ UserInputService.InputEnded:Connect(function(inp: InputObject)
 	if inp.KeyCode == Enum.KeyCode.F then
 		isNitroKeyHeld = false
 		updateNitroDesiredState()
+	elseif inp.KeyCode == Enum.KeyCode.ButtonX then
+		isNitroGamepadHeld = false
+		updateNitroDesiredState()
 	end
 end)
 
@@ -2069,14 +2377,21 @@ UserInputService.WindowFocusReleased:Connect(function()
 	strokeSnapshotPending = false
 	activeNitroPointer = nil
 	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
 	updateNitroDesiredState()
 end)
 
 -- 7. Cập nhật dữ liệu từ Server & leaderstats
 local lastKnownBolts: number? = nil
 local function syncBoltsLabel(val: number)
-	if lastKnownBolts ~= nil and val > lastKnownBolts and not hasActiveCart then
-		playUiSfx("Reward", 1.35)
+	if lastKnownBolts ~= nil and val > lastKnownBolts then
+		if not hasActiveCart then
+			playUiSfx("Reward", 1.35)
+		end
+		boltsHudLbl.BackgroundColor3 = Color3.fromRGB(145, 112, 32)
+		TweenService:Create(boltsHudLbl, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundColor3 = Color3.fromRGB(44, 38, 22),
+		}):Play()
 	end
 	lastKnownBolts = val
 	boltsHudLbl.Text = string.format("ỐC VÍT: %d", val)
@@ -2114,6 +2429,12 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 	if perks.HasTurbo == true then
 		rowTurbo.Text = "[ĐÃ MỞ KHÓA] Động Cơ Phản Lực Cấp 2 (+35%)"
+	end
+	if perks.HasExtraGarage == true or perks.HasVIP == true then
+		rowExtraGarage.Text = "[ĐÃ MỞ KHÓA] Gara Mở Rộng 4 Khe Bản Vẽ"
+	end
+	if typeof(perks.UnlockedSlots) == "number" then
+		unlockedSlotCount = math.clamp(math.floor(perks.UnlockedSlots), GameConfig.BASE_BLUEPRINT_SLOT_COUNT, GameConfig.BLUEPRINT_SLOT_COUNT)
 	end
 	if perks.HasVIP == true then
 		rowVIP.Text = "[ĐÃ SỞ HỮU] Bản Vẽ Titan Vàng VIP (160 HP + 36 Khối)"
@@ -2169,6 +2490,8 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	updatePaintRow(rowPaintCyber, "CyberCyan")
 	updatePaintRow(rowPaintCrimson, "CrimsonRacer")
 	updatePaintRow(rowPaintObsidian, "ObsidianNeon")
+	updatePaintRow(rowPaintSolar, "SolarGold")
+	updatePaintRow(rowPaintEmerald, "PlasmaEmerald")
 	updatePaintRow(rowPaintDefault, "DefaultMaterial")
 
 	-- Đồng bộ Chuỗi Điểm Danh 7 Ngày + Nhiệm Vụ Ngày + Thành Tựu & tự đẩy mục sẵn sàng nhận lên đầu Shop!
@@ -2332,6 +2655,7 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	local elapsedNow = tonumber(snap.ElapsedSec) or 0
 	if activeNow ~= hasActiveCart then
 		hasActiveCart = activeNow
+		driveSkillRow.Visible = activeNow
 		table.clear(shownRunHints)
 		if not activeNow and resetLocalNitroState then
 			resetLocalNitroState(false)
@@ -2364,11 +2688,49 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 			showBanner("CHẶNG CUỐI 800M -> 1,000M! Đốt hết Nitro nước rút về Đài Vinh Quang!", Color3.fromRGB(115, 250, 165))
 		end
 	end
+	local springsIntact = math.floor(tonumber(snap.SpringsIntact) or 0)
+	local springReady = (snap.SpringReady == true)
+	hasSpringBlocksActive = activeNow and (springsIntact > 0)
+	if activeNow then
+		if springsIntact > 0 then
+			btnFlipCart.AnchorPoint = Vector2.new(0, 0)
+			btnFlipCart.Position = UDim2.new(0, 0, 0, 0)
+			btnSpringJump.Visible = true
+			btnSpringJump.BackgroundColor3 = if springReady then Color3.fromRGB(95, 185, 42) else Color3.fromRGB(72, 92, 66)
+			btnSpringJump.Text = if springReady then "⬆ LÒ XO [E]" else "⬆ ĐANG NẠP..."
+		else
+			btnFlipCart.AnchorPoint = Vector2.new(0.5, 0)
+			btnFlipCart.Position = UDim2.new(0.5, 0, 0, 0)
+			btnSpringJump.Visible = false
+		end
+	else
+		btnSpringJump.Visible = false
+	end
+
 	local targetM = math.max(1, tonumber(snap.TargetMeters) or GameConfig.TARGET_DISTANCE_M)
 	local ratio = math.clamp(meters / targetM, 0, 1)
 	local evTitle = if type(snap.ActiveEventTitle) == "string" then snap.ActiveEventTitle else nil
 	local evSec = math.floor(tonumber(snap.ActiveEventSec) or 0)
-	if evTitle and evSec > 0 then
+	local sprintPhase = if type(snap.SprintPhase) == "string" then snap.SprintPhase else "Idle"
+	local sprintSec = math.floor(tonumber(snap.SprintSec) or 0)
+	local sprintLeaderName = if type(snap.SprintLeaderName) == "string" then snap.SprintLeaderName else nil
+	local sprintLeaderM = math.floor(tonumber(snap.SprintLeaderM) or 0)
+
+	if sprintPhase == "Active" and sprintSec > 0 then
+		if sprintLeaderName and sprintLeaderM > 0 then
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG %ds] Dẫn: %s (%dM)", meters, targetM, sprintSec, sprintLeaderName, sprintLeaderM)
+		else
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG %ds] Phóng ngay giật +50 Vít!", meters, targetM, sprintSec)
+		end
+		distHeader.TextColor3 = Color3.fromRGB(115, 255, 185)
+	elseif sprintPhase == "Countdown" and sprintSec > 0 then
+		if activeNow then
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG -%ds] Sắp xuất phát (+50 Vít)!", meters, targetM, sprintSec)
+		else
+			distHeader.Text = string.format("[ĐUA NƯỚC RÚT SAU %ds] Chuẩn bị xe tại Xưởng (+50 Vít Top 1!)", sprintSec)
+		end
+		distHeader.TextColor3 = Color3.fromRGB(190, 255, 100)
+	elseif evTitle and evSec > 0 then
 		distHeader.Text = string.format("%d/%dM | [SỰ KIỆN %ds] %s", meters, targetM, evSec, evTitle)
 		distHeader.TextColor3 = Color3.fromRGB(115, 245, 255)
 	else
@@ -2377,12 +2739,18 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	end
 	local speedVal = tonumber(snap.Speed) or 0
 	local isDrafting = activeNow and (snap.IsDrafting == true)
+	local isOverdriveNow = activeNow and (snap.IsOverdrive == true)
+	local airComboNow = if activeNow then math.floor(tonumber(snap.AirCombo) or 0) else 0
 	local blocksIntact = tonumber(snap.BlocksIntact) or 0
+	local comboBadge = if airComboNow >= 2 then string.format(" x%d", airComboNow) else ""
 	if isDrafting then
-		speedAndBlocksLbl.Text = string.format("HÚT GIÓ! %d  |  KHỐI: %d", speedVal, blocksIntact)
+		speedAndBlocksLbl.Text = string.format("HÚT GIÓ! %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
 		speedAndBlocksLbl.TextColor3 = Color3.fromRGB(105, 248, 255)
+	elseif isOverdriveNow then
+		speedAndBlocksLbl.Text = string.format("🔥OD %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
+		speedAndBlocksLbl.TextColor3 = Color3.fromRGB(255, 125, 78)
 	else
-		speedAndBlocksLbl.Text = string.format("TỐC ĐỘ: %d  |  KHỐI: %d", speedVal, blocksIntact)
+		speedAndBlocksLbl.Text = string.format("TỐC ĐỘ: %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
 		if speedVal >= 125 then
 			speedAndBlocksLbl.TextColor3 = Color3.fromRGB(255, 115, 75)
 		elseif speedVal >= 85 then

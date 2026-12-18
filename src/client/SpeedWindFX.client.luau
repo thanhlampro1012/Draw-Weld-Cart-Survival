@@ -5,6 +5,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
@@ -27,9 +28,109 @@ local boostFlashUntil = 0
 local finishFlashUntil = 0
 local triggeredFinishFlash = false
 local isDrafting = false
+local isSprintActive = false
+local isOverdriveRun = false
 local hasActiveCart = false
 local activeEventId: string? = nil
 local cachedAtmo: Atmosphere? = Lighting:FindFirstChildOfClass("Atmosphere")
+local isAudioMuted = (localPlayer:GetAttribute("AudioMuted") == true)
+local isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
+
+-- Âm thanh Động Cơ DSP, Gió Rít DSP & Nhạc Nền Động BGM (khởi tạo 1 lần ngoài RenderStepped, ăn theo nút 🔊 & 🎵!)
+local engineHumSound = Instance.new("Sound")
+engineHumSound.Name = "LocalEngineHumSound"
+engineHumSound.SoundId = GameConfig.SOUNDS.NitroRoar
+engineHumSound.Looped = true
+engineHumSound.Volume = 0
+engineHumSound.PlaybackSpeed = 0.55
+engineHumSound.Parent = SoundService
+
+local engineEq = Instance.new("EqualizerSoundEffect")
+engineEq.LowGain = 6
+engineEq.MidGain = -2
+engineEq.HighGain = -18
+engineEq.Parent = engineHumSound
+
+local windLoopSound = Instance.new("Sound")
+windLoopSound.Name = "LocalWindLoopSound"
+windLoopSound.SoundId = GameConfig.SOUNDS.NitroRoar
+windLoopSound.Looped = true
+windLoopSound.Volume = 0
+windLoopSound.PlaybackSpeed = 1.95
+windLoopSound.Parent = SoundService
+
+local windEq = Instance.new("EqualizerSoundEffect")
+windEq.LowGain = -22
+windEq.MidGain = -4
+windEq.HighGain = 8
+windEq.Parent = windLoopSound
+
+local bgmSound = Instance.new("Sound")
+bgmSound.Name = "LocalWorkshopBgm"
+bgmSound.SoundId = GameConfig.SOUNDS.WorkshopBgm
+bgmSound.Looped = true
+bgmSound.Volume = 0
+bgmSound.PlaybackSpeed = 1.0
+bgmSound.Parent = SoundService
+
+local myCartSeatSynced: BasePart? = nil
+local seatChildAddedConn: RBXScriptConnection? = nil
+
+local function applyMuteToSound(snd: Sound)
+	local baseAttr = snd:GetAttribute("BaseVolume")
+	local baseVol: number
+	if typeof(baseAttr) == "number" then
+		baseVol = baseAttr
+	else
+		baseVol = snd.Volume
+		snd:SetAttribute("BaseVolume", baseVol)
+	end
+	snd.Volume = if isAudioMuted then 0 else baseVol
+end
+
+local function syncCartSeatSoundsMute(seatPart: BasePart?)
+	if seatChildAddedConn then
+		seatChildAddedConn:Disconnect()
+		seatChildAddedConn = nil
+	end
+	myCartSeatSynced = seatPart
+	if not seatPart or not seatPart.Parent then
+		return
+	end
+	for _, child in ipairs(seatPart:GetChildren()) do
+		if child:IsA("Sound") then
+			applyMuteToSound(child)
+		end
+	end
+	seatChildAddedConn = seatPart.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("Sound") then
+			applyMuteToSound(child)
+		end
+	end)
+end
+
+localPlayer:GetAttributeChangedSignal("AudioMuted"):Connect(function()
+	isAudioMuted = (localPlayer:GetAttribute("AudioMuted") == true)
+	if isAudioMuted then
+		engineHumSound.Volume = 0
+		windLoopSound.Volume = 0
+		bgmSound.Volume = 0
+	end
+	if myCartSeatSynced and myCartSeatSynced.Parent then
+		for _, child in ipairs(myCartSeatSynced:GetChildren()) do
+			if child:IsA("Sound") then
+				applyMuteToSound(child)
+			end
+		end
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("MusicMuted"):Connect(function()
+	isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
+	if isMusicMuted then
+		bgmSound.Volume = 0
+	end
+end)
 
 -- Hệ thống Bóng Ma Kỷ Lục Speedrun 100% cục bộ (0 độ trễ mạng, 0 tạo mới Instance trong RenderStepped!)
 local MAX_GHOST_SAMPLES = 600
@@ -222,6 +323,7 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 		lastSampleClock = 0
 		ghostSampleCursor = 1
 		cachedMyCartSeat = nil
+		syncCartSeatSoundsMute(nil)
 		triggeredFinishFlash = false
 	end
 	prevElapsedSnap = if hasCart then elapsedSnap else 0
@@ -240,6 +342,8 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	currentSpeed = newSpeed
 	currentMeters = if hasCart then meters else 0
 	isDrafting = hasCart and (snap.IsDrafting == true)
+	isSprintActive = (snap.SprintPhase == "Active")
+	isOverdriveRun = hasCart and (snap.IsOverdrive == true)
 	activeEventId = if type(snap.ActiveEventId) == "string" then snap.ActiveEventId else nil
 	local blocks = tonumber(snap.BlocksIntact) or 0
 	if hasCart then
@@ -276,7 +380,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if cam then
 		local eventFovBonus = if currentSpeed > 15 and (activeEventId == "OverchargeNitro" or activeEventId == "TailwindBoost") then 3 else 0
 		local draftFovBonus = if isDrafting then 4.5 else 0
-		local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + boostPulse * 4.5, 70, 98)
+		local overdriveFovBonus = if isOverdriveRun and currentSpeed > 25 then 2.5 else 0
+		local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + overdriveFovBonus + boostPulse * 4.5, 70, 100)
 		cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.clamp(dt * 8.5, 0.04, 0.35)
 	end
 
@@ -329,14 +434,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- Ghi quỹ đạo lượt hiện tại (0.25s/mẫu) & cập nhật Bóng Ma Kỷ Lục Speedrun cục bộ (0 cấp phát Instance!)
 	if hasActiveCart then
-		local runElapsed = math.max(0, now - runStartClock)
-		if not triggeredFinishFlash and #currentRunSamples < MAX_GHOST_SAMPLES and (now - lastSampleClock) >= GHOST_SAMPLE_INTERVAL then
-			if not cachedMyCartSeat or cachedMyCartSeat.Parent == nil then
-				local myCart = Workspace:FindFirstChild(myCartModelName)
-				if myCart and myCart:IsA("Model") then
-					cachedMyCartSeat = myCart.PrimaryPart
+		if not cachedMyCartSeat or cachedMyCartSeat.Parent == nil then
+			local myCart = Workspace:FindFirstChild(myCartModelName)
+			if myCart and myCart:IsA("Model") then
+				cachedMyCartSeat = myCart.PrimaryPart
+				if cachedMyCartSeat then
+					syncCartSeatSoundsMute(cachedMyCartSeat)
 				end
 			end
+		elseif myCartSeatSynced ~= cachedMyCartSeat then
+			syncCartSeatSoundsMute(cachedMyCartSeat)
+		end
+
+		local runElapsed = math.max(0, now - runStartClock)
+		if not triggeredFinishFlash and #currentRunSamples < MAX_GHOST_SAMPLES and (now - lastSampleClock) >= GHOST_SAMPLE_INTERVAL then
 			if cachedMyCartSeat then
 				lastSampleClock = now
 				table.insert(currentRunSamples, { T = runElapsed, Pos = cachedMyCartSeat.Position })
@@ -358,5 +469,60 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	elseif ghostModel.Parent ~= nil then
 		ghostModel.Parent = nil
+	end
+	if not hasActiveCart and seatChildAddedConn then
+		syncCartSeatSoundsMute(nil)
+	end
+
+	-- Điều khiển âm lượng & cao độ tiếng Động Cơ / Gió Rít mượt theo tốc độ thực (0 cấp phát Instance!)
+	local audioLerp = math.clamp(dt * 8, 0.05, 0.35)
+	if hasActiveCart and not isAudioMuted and currentSpeed > 4 then
+		if not engineHumSound.IsPlaying then
+			engineHumSound:Play()
+		end
+		local targetEngVol = math.clamp((currentSpeed - 4) / 95, 0, 1) * 0.15
+		local targetEngPitch = 0.55 + math.clamp(currentSpeed / 120, 0, 1) * 0.9 + (if isDrafting then 0.12 else 0)
+		engineHumSound.Volume = engineHumSound.Volume + (targetEngVol - engineHumSound.Volume) * audioLerp
+		engineHumSound.PlaybackSpeed = engineHumSound.PlaybackSpeed + (targetEngPitch - engineHumSound.PlaybackSpeed) * audioLerp
+	else
+		engineHumSound.Volume = engineHumSound.Volume * (1 - audioLerp)
+		if engineHumSound.IsPlaying and engineHumSound.Volume < 0.004 then
+			engineHumSound.Volume = 0
+			engineHumSound:Stop()
+		end
+	end
+
+	if hasActiveCart and not isAudioMuted and currentSpeed > 65 then
+		if not windLoopSound.IsPlaying then
+			windLoopSound:Play()
+		end
+		local targetWindVol = math.clamp((currentSpeed - 65) / 80, 0, 1) * 0.13
+		local targetWindPitch = 1.92 + math.clamp((currentSpeed - 65) / 95, 0, 1) * 0.6
+		windLoopSound.Volume = windLoopSound.Volume + (targetWindVol - windLoopSound.Volume) * audioLerp
+		windLoopSound.PlaybackSpeed = windLoopSound.PlaybackSpeed + (targetWindPitch - windLoopSound.PlaybackSpeed) * audioLerp
+	else
+		windLoopSound.Volume = windLoopSound.Volume * (1 - audioLerp)
+		if windLoopSound.IsPlaying and windLoopSound.Volume < 0.004 then
+			windLoopSound.Volume = 0
+			windLoopSound:Stop()
+		end
+	end
+
+	-- Nhạc nền động BGM: êm dịu tại Xưởng, tăng năng lượng nhẹ khi phóng tốc độ cao / Đua Nước Rút / Overdrive!
+	if not isAudioMuted and not isMusicMuted then
+		if not bgmSound.IsPlaying then
+			bgmSound:Play()
+		end
+		local intense = isSprintActive or isOverdriveRun or (hasActiveCart and currentSpeed > 85)
+		local targetBgmVol = if intense then 0.2 else (if hasActiveCart then 0.16 else 0.12)
+		local targetBgmPitch = if isOverdriveRun then 1.07 elseif isSprintActive then 1.05 elseif hasActiveCart and currentSpeed > 85 then 1.03 else 1.0
+		bgmSound.Volume = bgmSound.Volume + (targetBgmVol - bgmSound.Volume) * math.clamp(dt * 3, 0.03, 0.2)
+		bgmSound.PlaybackSpeed = bgmSound.PlaybackSpeed + (targetBgmPitch - bgmSound.PlaybackSpeed) * math.clamp(dt * 3, 0.03, 0.2)
+	else
+		bgmSound.Volume = bgmSound.Volume * (1 - audioLerp)
+		if bgmSound.IsPlaying and bgmSound.Volume < 0.004 then
+			bgmSound.Volume = 0
+			bgmSound:Stop()
+		end
 	end
 end)

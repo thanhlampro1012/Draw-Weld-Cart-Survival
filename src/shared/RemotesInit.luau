@@ -1,5 +1,5 @@
 --!strict
--- Quản lý khởi tạo và truy xuất RemoteEvent cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần
+-- Quản lý khởi tạo và truy xuất RemoteEvent cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,6 +24,7 @@ local REMOTE_NAMES = {
 	"CopyRoomTopRequest", -- Client <-> Server: Yêu cầu & nhận mã bản vẽ DW1 của Kỹ Sư Top 1 phòng hiện tại (kẹp theo hạn mức khối)
 	"ClaimWeeklyChallengeRequest", -- Client -> Server: Nhận thưởng +200 Ốc Vít khi hoàn thành Thử Thách Tuần UTC
 	"PaintThemeRequest", -- Client -> Server: Mở khóa bằng Ốc Vít Vàng hoặc trang bị Sơn Khung Xe (PAINT_THEMES)
+	"VoteChampionCartRequest", -- Client -> Server: Bình chọn 👍 cho Xe Quán Quân Phòng hiện tại (+15 Vít chủ xe, +5 Vít người vote)
 }
 
 function RemotesInit.GetFolder(): Folder

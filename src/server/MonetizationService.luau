@@ -1,5 +1,5 @@
 --!strict
--- Xử lý Cửa hàng Nâng cấp Kỹ sư bằng Ốc Vít Vàng + Thanh toán Robux an toàn cho Game 08 (v2.3 Cross-Audited):
+-- Xử lý Cửa hàng Nâng cấp Kỹ sư bằng Ốc Vít Vàng + Thanh toán Robux an toàn cho Draw & Weld Cart Survival:
 -- 1. Cooldown chống spam 0.35s mỗi người chơi.
 -- 2. Đồng bộ trực tiếp số dư Ốc Vít Vàng & Bản vẽ đã lưu (SavedBlueprint) về Client khi vào game.
 -- 3. Chặn mua nhầm Tên Lửa Đẩy Vọt khi chưa xuất xưởng hoặc khi đã sát vạch đích 1,000M.
@@ -70,6 +70,10 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		HasDoubleBolts = prof.HasDoubleBolts,
 		HasMonsterWheels = prof.HasMonsterWheels,
 		HasTurbo = prof.HasTurboNitro,
+		HasExtraGarage = prof.HasExtraGarageSlot or prof.HasTitaniumVIP,
+		UnlockedSlots = DataManager.GetUnlockedSlotCount(player),
+		BestOverdriveMeters = math.floor(prof.BestOverdriveMeters),
+		TotalLikesReceived = math.floor(prof.TotalLikesReceived),
 		SavedBlueprint = if includeSavedBlueprint and #prof.SavedBlueprint >= 3 then prof.SavedBlueprint else nil,
 		BlueprintSlots = DataManager.GetBlueprintSlotsCopy(player),
 		OwnedFlameSkins = DataManager.GetOwnedFlameSkinsCopy(player),
@@ -208,6 +212,7 @@ function MonetizationService.Init()
 		if (upgId == "IronFrameUpgrade" and (prof.HasIronFrame or prof.HasTitaniumVIP))
 			or (upgId == "InkQuotaUpgrade" and (prof.HasInkUpgrade or prof.HasTitaniumVIP))
 			or (upgId == "TurboNitroUpgrade" and prof.HasTurboNitro)
+			or (upgId == "ExtraGarageSlotUpgrade" and (prof.HasExtraGarageSlot or prof.HasTitaniumVIP))
 		then
 			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 				player,
@@ -232,6 +237,8 @@ function MonetizationService.Init()
 			prof.HasInkUpgrade = true
 		elseif upgId == "TurboNitroUpgrade" then
 			prof.HasTurboNitro = true
+		elseif upgId == "ExtraGarageSlotUpgrade" then
+			prof.HasExtraGarageSlot = true
 		end
 
 		AnalyticsTracker.LogBoltsSink(player, spec.CostBolts, prof.GoldBolts, "Shop", upgId)

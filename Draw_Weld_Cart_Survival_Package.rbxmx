@@ -15,7 +15,7 @@ if pkg then
 	pkg.Server.Parent = game:GetService('ServerScriptService')
 	pkg.Client.Parent = game:GetService('StarterPlayer'):WaitForChild('StarterPlayerScripts')
 	pkg:Destroy()
-	print('[DrawWeldCartSurvival - Update 2.7 - Bệ Quán Quân 3D, Nút Bóng Ma & Cân Bằng Trọng Tâm] Cai dat thanh cong! Bam Play (F5) de choi ngay!')
+	print('[DrawWeldCartSurvival - Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Combo Bay] Cai dat thanh cong! Bam Play (F5) de choi ngay!')
 end
 ]]></ProtectedString>
 				</Properties>
@@ -26,12 +26,12 @@ end
 					<string name="Name">GameConfig</string>
 					<string name="ScriptGuid">{CF07D2F0-E3B1-53D1-9A92-DF1600119629}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Cấu hình trung tâm cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần (Draw & Weld Cart Survival)
+-- Cấu hình trung tâm cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 -- Phiên bản v2.3 Cross-Audited Hardened (Kết hợp sóng Drawing 3.0x + Sandbox Building 2.6x trên Roblox 2026)
 
 local GameConfig = {}
 
-GameConfig.UPDATE_VERSION_TITLE = "Update 2.7 - Bệ Quán Quân 3D, Nút Bóng Ma & Cân Bằng Trọng Tâm"
+GameConfig.UPDATE_VERSION_TITLE = "Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Combo Bay"
 
 -- 1. Kích thước Bảng Vẽ Thiết Kế Xe 2D -> 3D (12 cột chiều dài x 7 hàng chiều cao)
 GameConfig.GRID_COLS = 12
@@ -47,8 +47,10 @@ GameConfig.MAX_THRUSTERS = 4
 GameConfig.MAX_GLIDER_WINGS = 4
 GameConfig.MAX_MAGNET_BLOCKS = 2
 GameConfig.MAX_BUMPER_BLOCKS = 4
+GameConfig.MAX_SPRING_BLOCKS = 2
 GameConfig.MAX_RAW_PAYLOAD_ENTRIES = 96 -- Chặn DoS mảng khổng lồ từ Client!
-GameConfig.BLUEPRINT_SLOT_COUNT = 3
+GameConfig.BASE_BLUEPRINT_SLOT_COUNT = 3
+GameConfig.BLUEPRINT_SLOT_COUNT = 4
 GameConfig.BLUEPRINT_SLOT_SAVE_COOLDOWN_SEC = 1.0
 
 -- Mã loại ô trên Bảng Vẽ 2D
@@ -61,6 +63,7 @@ GameConfig.CELL_TYPES = {
 	GliderWing = 5,
 	MagnetBlock = 6,
 	BumperBlock = 7,
+	SpringBlock = 8,
 }
 
 -- 2. Đường Đua Thung Lũng Vật Lý 1,000M (3 studs = 1.0 Mét; Tổng chiều dài = 3,000 studs dọc trục -Z)
@@ -73,6 +76,7 @@ GameConfig.SKY_RING_REWARD_BOLTS = 18
 GameConfig.SKY_RING_PICKUP_RADIUS = 9.5
 GameConfig.AIR_BOOST_GATE_REWARD_BOLTS = 20
 GameConfig.AIR_BOOST_GATE_RADIUS = 10.5
+GameConfig.FLIP_COOLDOWN_SEC = 5.0
 GameConfig.LEADERBOARD_REFRESH_SEC = 5.0
 GameConfig.GLOBAL_LEADERBOARD_REFRESH_SEC = 60.0
 GameConfig.GLOBAL_BOARD_CYCLE_SEC = 15.0
@@ -143,6 +147,33 @@ GameConfig.VEHICLE = {
 	AirGateForwardSpeed = 114.0, -- Tốc độ đẩy bay qua Khe Dung Nham khi xuyên Cổng Đẩy Không Trung Khu 4!
 	AirGateUpwardVelocity = 34.0, -- Lực nâng nhẹ giúp xe giữ nhịp bay tới Cổng Bay kế tiếp
 	AirGateNitroRefill = 35, -- Hồi ngay +35% bình Nitro khi bay xuyên Cổng Đẩy Không Trung!
+	FlipLiftStuds = 4.2, -- Độ cao nâng nhẹ khi dựng thẳng xe (giữ nguyên X/Z tuyệt đối chống gian lận!)
+	FlipMaxForwardSpeed = 48.0, -- Giới hạn tốc độ dọc khi lật xe để không phóng xuyên tường
+	SpringJumpCooldownSec = 3.2, -- Hồi chiêu mỗi cú bật nhảy bằng Khối Lò Xo Nhảy [E]
+	SpringBaseUpVelocity = 38.0, -- Vận tốc bật dọc cơ bản khi kích hoạt Lò Xo
+	SpringExtraUpPerBlock = 10.0, -- Cộng thêm lực bật cho mỗi Khối Lò Xo còn nguyên (max 2 khối -> trần 58 studs/s!)
+	SpringForwardBoost = 12.0, -- Đẩy tiến nhẹ khi bật nhảy giúp vượt mượt khe vực & Đá Hộc
+	SpringMaxSpeedZ = 155.0, -- Trần tốc độ ngang an toàn sau khi bật Lò Xo (dưới ngưỡng Anti-Speedhack)
+}
+
+-- 4b. Chế độ Siêu Khó Overdrive (x1.6 Vít), Combo Bay Không Trung (x1->x4) & Bình Chọn Quán Quân
+GameConfig.OVERDRIVE = {
+	DamageMultiplier = 1.65,
+	NitroBurnMultiplier = 1.15,
+	RewardMultiplier = 1.6,
+}
+
+GameConfig.AIR_COMBO = {
+	MaxMultiplierCount = 4,
+	BonusPerStep = 0.25,
+	MinPitch = 1.35,
+	PitchStep = 0.2,
+}
+
+GameConfig.CHAMPION_VOTE = {
+	CooldownSec = 3.0,
+	AuthorRewardBolts = 15,
+	VoterRewardBolts = 5,
 }
 
 -- 5. Năm Quần Xã Địa Hình Tử Thần (0M -> 1,000M)
@@ -174,6 +205,13 @@ GameConfig.PRESET_BLUEPRINTS = {
 		{ 3, 4, 1 }, { 5, 4, 5 }, { 6, 4, 2 }, { 7, 4, 5 }, { 6, 5, 6 },
 		{ 10, 4, 4 }, { 10, 5, 4 },
 	},
+	-- Mẫu F2P Lò Xo Bật Nhảy (17 khối, cân bằng CoM 0.42 cols, 2 Lò Xo + 2 Cánh Lượn + Giáp Mũi!)
+	SpringHopper = {
+		{ 3, 2, 3 }, { 6, 2, 3 }, { 9, 2, 3 },
+		{ 4, 2, 1 }, { 5, 2, 1 }, { 7, 2, 1 }, { 8, 2, 1 },
+		{ 2, 3, 7 }, { 3, 3, 1 }, { 4, 3, 8 }, { 6, 3, 2 }, { 8, 3, 8 }, { 9, 3, 1 }, { 10, 3, 4 },
+		{ 5, 4, 5 }, { 7, 4, 5 }, { 10, 4, 4 },
+	},
 }
 
 -- 7. Cửa Hàng Nâng Cấp Vĩnh Viễn Bằng Ốc Vít Vàng (F2P Progression Loop)
@@ -202,6 +240,12 @@ GameConfig.UPGRADES = {
 		DisplayName = "Động Cơ Phản Lực Cấp 2 (+35% Lực Đẩy Nitro)",
 		CostBolts = 250,
 		Description = "Bay qua vực cầu gãy và hồ dung nham dễ dàng hơn hẳn.",
+	},
+	ExtraGarageSlotUpgrade = {
+		Id = "ExtraGarageSlotUpgrade",
+		DisplayName = "Mở Rộng Gara Khe 4 (Lưu Thêm Bản Vẽ Thứ 4)",
+		CostBolts = 450,
+		Description = "Mở khóa Khe 4 trong Gara Cá Nhân để lưu thêm mẫu xe chuyên biệt.",
 	},
 } :: { [string]: ShopUpgradeSpec }
 
@@ -283,6 +327,20 @@ GameConfig.PAINT_THEMES = {
 		UseMaterialColor = false,
 		Color = Color3.fromRGB(40, 48, 68),
 	},
+	SolarGold = {
+		Id = "SolarGold",
+		DisplayName = "Sơn Hoàng Kim Mặt Trời",
+		CostBolts = 850,
+		UseMaterialColor = false,
+		Color = Color3.fromRGB(255, 198, 42),
+	},
+	PlasmaEmerald = {
+		Id = "PlasmaEmerald",
+		DisplayName = "Sơn Lục Bảo Plasma",
+		CostBolts = 980,
+		UseMaterialColor = false,
+		Color = Color3.fromRGB(38, 225, 145),
+	},
 } :: { [string]: PaintThemeSpec }
 
 -- 9. Mã Giftcode Quà Tặng (Mỗi tài khoản nhập 1 lần)
@@ -312,6 +370,16 @@ GameConfig.GIFTCODES = {
 		Code = "TURBO25",
 		RewardBolts = 100,
 		Description = "Quà Update 2.5 - Hút Gió Đua Nhóm & Sơn Khung Xe",
+	},
+	SPRING28 = {
+		Code = "SPRING28",
+		RewardBolts = 110,
+		Description = "Quà Update 2.8 - Khối Lò Xo Nhảy, Đua Nước Rút Phòng & Lật Xe",
+	},
+	FRONT30 = {
+		Code = "FRONT30",
+		RewardBolts = 150,
+		Description = "Quà Update 3.0 - Front-Page Edition: Cảnh Quan 5 Khu, Overdrive x1.6 & Air Combo",
 	},
 } :: { [string]: GiftcodeSpec }
 
@@ -405,6 +473,20 @@ GameConfig.ACHIEVEMENTS = {
 		RewardBolts = 110,
 		UnitLabel = "",
 	},
+	OverdriveSurvivor = {
+		Id = "OverdriveSurvivor",
+		Title = "Chiến Binh OVERDRIVE (Chạm 500M Siêu Khó)",
+		Target = 500,
+		RewardBolts = 150,
+		UnitLabel = "M",
+	},
+	PopularBuilder = {
+		Id = "PopularBuilder",
+		Title = "Nhà Thiết Kế Được Yêu Thích (3 Lượt 👍)",
+		Target = 3,
+		RewardBolts = 120,
+		UnitLabel = "",
+	},
 } :: { [string]: AchievementSpec }
 
 GameConfig.ACHIEVEMENT_ORDER = {
@@ -414,6 +496,8 @@ GameConfig.ACHIEVEMENT_ORDER = {
 	"VeteranLauncher15",
 	"FullGarage3Slots",
 	"FlameCollector2",
+	"OverdriveSurvivor",
+	"PopularBuilder",
 }
 
 -- 10b3. Thử Thách Tuần Tự Động Theo Tuần UTC (Xoay vòng 3 thử thách mỗi 7 ngày, không cần cập nhật tay!)
@@ -490,6 +574,16 @@ GameConfig.LIVE_TRACK_EVENTS = {
 } :: { [string]: LiveTrackEventSpec }
 GameConfig.LIVE_TRACK_EVENT_ORDER = { "DoubleSkyRings", "TailwindBoost", "OverchargeNitro" }
 
+-- 10d. Sự Kiện Đua Nước Rút Phòng (Room Sprint — mời cả phòng phóng cùng lúc để tối ưu Hút Gió & tranh Top 1!)
+GameConfig.ROOM_SPRINT = {
+	InitialDelaySec = 45,
+	IntervalSec = 150,
+	CountdownSec = 15,
+	DurationSec = 45,
+	MinQualifyMeters = 250,
+	WinnerRewardBolts = 50,
+}
+
 -- 11. Bộ Mã Hóa / Giải Mã Chia Sẻ Bản Vẽ 2D Nhanh (Định dạng ngắn gọn: DW1:323923...)
 local COL_ENCODE_ALPHABET = "123456789ABC"
 
@@ -503,7 +597,7 @@ function GameConfig.EncodeBlueprintCode(cells: { { number } }): string
 			local r = math.floor(tonumber(entry[2]) or 0)
 			local t = math.floor(tonumber(entry[3]) or 0)
 			local key = tostring(c) .. "_" .. tostring(r)
-			if c >= 1 and c <= GameConfig.GRID_COLS and r >= 1 and r <= GameConfig.GRID_ROWS and t >= 1 and t <= 7 and not seen[key] then
+			if c >= 1 and c <= GameConfig.GRID_COLS and r >= 1 and r <= GameConfig.GRID_ROWS and t >= 1 and t <= 8 and not seen[key] then
 				seen[key] = true
 				table.insert(clean, { c, r, t })
 			end
@@ -548,6 +642,7 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 	local wingCount = 0
 	local magnetCount = 0
 	local bumperCount = 0
+	local springCount = 0
 
 	for idx = 1, #body, 3 do
 		if #out >= quota then
@@ -562,7 +657,7 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 		end
 		local row = math.floor(rNum)
 		local cType = math.floor(tNum)
-		if row < 1 or row > GameConfig.GRID_ROWS or cType < 1 or cType > 7 then
+		if row < 1 or row > GameConfig.GRID_ROWS or cType < 1 or cType > 8 then
 			return nil, "Mã bản vẽ chứa tọa độ hoặc loại khối không hợp lệ!"
 		end
 		local key = tostring(col) .. "_" .. tostring(row)
@@ -605,6 +700,12 @@ function GameConfig.DecodeBlueprintCode(rawCode: string, maxBlocks: number?): ({
 					occupied[key] = true
 					table.insert(out, { col, row, cType })
 				end
+			elseif cType == GameConfig.CELL_TYPES.SpringBlock then
+				if springCount < GameConfig.MAX_SPRING_BLOCKS then
+					springCount += 1
+					occupied[key] = true
+					table.insert(out, { col, row, cType })
+				end
 			elseif cType == GameConfig.CELL_TYPES.Frame then
 				occupied[key] = true
 				table.insert(out, { col, row, cType })
@@ -626,7 +727,7 @@ GameConfig.ENGINEER_RANKS = {
 	{ MinBestM = 0, Title = "Tân Binh Vẽ Xe" },
 }
 
--- 13. Âm Thanh 3D & Phản Hồi UI Xưởng Chế Tạo
+-- 13. Âm Thanh 3D, Nhạc Nền Động & Phản Hồi UI Xưởng Chế Tạo
 GameConfig.SOUNDS = {
 	WeldBuild = "rbxassetid://9114488653",
 	BlockSnap = "rbxassetid://9114487369",
@@ -637,6 +738,7 @@ GameConfig.SOUNDS = {
 	UiErase = "rbxassetid://9114487369",
 	UiClick = "rbxassetid://9114488653",
 	UiReward = "rbxassetid://9119713951",
+	WorkshopBgm = "rbxassetid://1848354536",
 }
 
 return GameConfig
@@ -648,7 +750,7 @@ return GameConfig
 					<string name="Name">MonetizationConfig</string>
 					<string name="ScriptGuid">{46F385CF-D367-5F3E-9E74-7F6C26673C5B}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Cấu hình Gamepass & Developer Products cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần
+-- Cấu hình Gamepass & Developer Products cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 
 local MonetizationConfig = {}
 
@@ -705,7 +807,7 @@ return MonetizationConfig
 					<string name="Name">RemotesInit</string>
 					<string name="ScriptGuid">{F570015C-AA8C-5252-BB3F-266855F93B0E}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Quản lý khởi tạo và truy xuất RemoteEvent cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần
+-- Quản lý khởi tạo và truy xuất RemoteEvent cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -730,6 +832,7 @@ local REMOTE_NAMES = {
 	"CopyRoomTopRequest", -- Client <-> Server: Yêu cầu & nhận mã bản vẽ DW1 của Kỹ Sư Top 1 phòng hiện tại (kẹp theo hạn mức khối)
 	"ClaimWeeklyChallengeRequest", -- Client -> Server: Nhận thưởng +200 Ốc Vít khi hoàn thành Thử Thách Tuần UTC
 	"PaintThemeRequest", -- Client -> Server: Mở khóa bằng Ốc Vít Vàng hoặc trang bị Sơn Khung Xe (PAINT_THEMES)
+	"VoteChampionCartRequest", -- Client -> Server: Bình chọn 👍 cho Xe Quán Quân Phòng hiện tại (+15 Vít chủ xe, +5 Vít người vote)
 }
 
 function RemotesInit.GetFolder(): Folder
@@ -962,6 +1065,7 @@ export type ChampionShowcaseInfo = {
 	MaterialEnum: Enum.Material,
 	HasMonsterWheels: boolean,
 	Blueprint: { { number } },
+	LikesCount: number?,
 	Digest: string,
 }
 
@@ -1581,7 +1685,9 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 	if signLbl then
 		local vipPrefix = if info.IsVIP then "[VIP] " else ""
 		local spdSuffix = if info.BestFinishTimeSec > 0 then string.format(" | ⚡%.1fs", info.BestFinishTimeSec) else ""
-		signLbl.Text = string.format("QUÁN QUÂN: %s%s\n%dM%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix)
+		local likesVal = math.floor(info.LikesCount or 0)
+		local likeSuffix = if likesVal > 0 then string.format(" | ♥%d", likesVal) else ""
+		signLbl.Text = string.format("QUÁN QUÂN: %s%s\n%dM%s%s", vipPrefix, info.DisplayName, math.floor(info.BestMeters), spdSuffix, likeSuffix)
 		signLbl.TextColor3 = if info.IsVIP then Color3.fromRGB(255, 225, 75) else Color3.fromRGB(130, 240, 255)
 	end
 
@@ -1642,6 +1748,8 @@ function CanyonTrackBuilder.UpdateChampionShowcase(info: ChampionShowcaseInfo?)
 				addReplicaPart("RepMagnet", Vector3.new(width * 0.72, cellS * 0.92, cellS * 0.92), CFrame.new(lPos), Color3.fromRGB(205, 65, 225), Enum.Material.Neon, nil)
 			elseif t == GameConfig.CELL_TYPES.BumperBlock then
 				addReplicaPart("RepBumper", Vector3.new(width, cellS * 1.04, cellS * 1.06), CFrame.new(lPos), Color3.fromRGB(225, 135, 45), Enum.Material.DiamondPlate, nil)
+			elseif t == GameConfig.CELL_TYPES.SpringBlock then
+				addReplicaPart("RepSpring", Vector3.new(width * 0.72, cellS * 0.94, cellS * 0.94), CFrame.new(lPos), Color3.fromRGB(165, 245, 75), Enum.Material.Neon, nil)
 			elseif t == GameConfig.CELL_TYPES.GliderWing then
 				local wingSpan = 4.2 * scale
 				for _, side in ipairs({ -1, 1 }) do
@@ -1789,16 +1897,469 @@ function CanyonTrackBuilder.UpdateWorkshopLeaderboard(entries: { LeaderboardRowE
 end
 
 function CanyonTrackBuilder.SetupLighting()
-	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(95, 108, 125)
-	Lighting.OutdoorAmbient = Color3.fromRGB(125, 138, 155)
+	Lighting.ClockTime = 14.2
+	Lighting.Brightness = 2.45
+	Lighting.Ambient = Color3.fromRGB(98, 114, 134)
+	Lighting.OutdoorAmbient = Color3.fromRGB(132, 148, 168)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 246, 228)
+	Lighting.EnvironmentDiffuseScale = 0.65
+	Lighting.EnvironmentSpecularScale = 0.85
 	Lighting.GlobalShadows = true
 
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	atmo.Density = 0.22
-	atmo.Color = Color3.fromRGB(190, 220, 250)
+	atmo.Offset = 0.2
+	atmo.Glare = 0.35
+	atmo.Haze = 1.6
+	atmo.Color = Color3.fromRGB(190, 225, 255)
+	atmo.Decay = Color3.fromRGB(130, 165, 210)
 	atmo.Parent = Lighting
+
+	local sky = Lighting:FindFirstChild("CanyonSky") :: Sky?
+	if not sky then
+		sky = Instance.new("Sky")
+		if sky then
+			sky.Name = "CanyonSky"
+			sky.SunAngularSize = 18
+			sky.StarCount = 1200
+			sky.Parent = Lighting
+		end
+	end
+
+	local sunRays = Lighting:FindFirstChild("CanyonSunRays") :: SunRaysEffect?
+	if not sunRays then
+		sunRays = Instance.new("SunRaysEffect")
+		if sunRays then
+			sunRays.Name = "CanyonSunRays"
+			sunRays.Intensity = 0.08
+			sunRays.Spread = 0.65
+			sunRays.Parent = Lighting
+		end
+	end
+end
+
+local function makeScenicPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	col: Color3,
+	mat: Enum.Material,
+	transparency: number?,
+	shape: Enum.PartType?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	if shape then
+		p.Shape = shape
+	end
+	p.Color = col
+	p.Material = mat
+	if transparency then
+		p.Transparency = transparency
+	end
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function attachArchSign(beam: Part, title: string, accent: Color3)
+	local sGui = Instance.new("SurfaceGui")
+	sGui.Name = "ArchBannerGui"
+	sGui.Face = Enum.NormalId.Back
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 24
+	sGui.LightInfluence = 0.15
+	sGui.Parent = beam
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(14, 20, 32)
+	bg.BackgroundTransparency = 0.12
+	bg.BorderSizePixel = 0
+	bg.Parent = sGui
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 1, -8)
+	lbl.Position = UDim2.fromOffset(8, 4)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextScaled = true
+	lbl.TextColor3 = accent
+	lbl.Text = title
+	lbl.Parent = bg
+end
+
+-- Update 3.0: Cảnh quan 3D 5 Quần Xã, Cổng Vòm Xưởng & 5 Cổng Mốc Khổng Lồ (100% ngoài biên |X|>=29 hoặc trên cao Y>=19, 0 ảnh hưởng va chạm!)
+local function populateScenicEnvironment(world: Folder)
+	if world:FindFirstChild("ScenicProps") then
+		return
+	end
+	local scenicFolder = Instance.new("Folder")
+	scenicFolder.Name = "ScenicProps"
+	scenicFolder.Parent = world
+
+	-- A. Cổng Vòm Xuất Phát Xưởng Đỉnh Đồi (Z = +5.5) + 2 Tháp Đèn Pha + Vạch An Toàn
+	for _, side in ipairs({ -1, 1 }) do
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopArchPillar",
+			Vector3.new(3.6, 26, 4.2),
+			CFrame.new(side * 29.5, 29, 5.5),
+			Color3.fromRGB(54, 64, 82),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopArchGlow",
+			Vector3.new(0.8, 22, 1.0),
+			CFrame.new(side * 27.6, 29, 5.5),
+			Color3.fromRGB(75, 225, 255),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+		-- Tháp đèn pha rọi xưởng tại Z = +42
+		makeScenicPart(
+			scenicFolder,
+			"WorkshopLightTower",
+			Vector3.new(2.2, 19, 2.2),
+			CFrame.new(side * 29.2, 27.5, 42),
+			Color3.fromRGB(62, 70, 84),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		local lampHead = makeScenicPart(
+			scenicFolder,
+			"WorkshopLampHead",
+			Vector3.new(3.2, 1.8, 5.4),
+			CFrame.new(side * 27.8, 36.8, 42),
+			Color3.fromRGB(255, 245, 205),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+		local ptLight = Instance.new("PointLight")
+		ptLight.Color = Color3.fromRGB(255, 245, 220)
+		ptLight.Brightness = 1.4
+		ptLight.Range = 54
+		ptLight.Parent = lampHead
+	end
+	local startBeam = makeScenicPart(
+		scenicFolder,
+		"WorkshopLaunchArchBeam",
+		Vector3.new(63, 4.4, 4.4),
+		CFrame.new(0, 41.2, 5.5),
+		Color3.fromRGB(36, 46, 66),
+		Enum.Material.Metal,
+		nil,
+		nil
+	)
+	attachArchSign(startBeam, "DRAW & WELD CANYON 1,000M — PHÓNG XUỐNG THUNG LŨNG!", Color3.fromRGB(110, 240, 255))
+
+	-- Vạch sọc an toàn Vàng-Đen dọc mép dốc phóng Xưởng
+	for stripe = -5, 5 do
+		makeScenicPart(
+			scenicFolder,
+			"LaunchEdgeStripe",
+			Vector3.new(4.2, 0.14, 1.8),
+			CFrame.new(stripe * 4.8, 18.08, 6.2),
+			if stripe % 2 == 0 then Color3.fromRGB(245, 195, 45) else Color3.fromRGB(32, 36, 44),
+			Enum.Material.SmoothPlastic,
+			nil,
+			nil
+		)
+	end
+
+	-- B. Khung Trụ Thép & Bảng SurfaceGui Rực Rỡ Cho 5 Cổng Mốc (200M / 400M / 600M / 800M / 1,000M)
+	local gateSpecs = {
+		{ M = 200, Title = "200M — KHU 2: CẦU GÃY VỰC SÂU (ĐỆM XANH + NITRO!)", Color = Color3.fromRGB(75, 230, 255) },
+		{ M = 400, Title = "400M — KHU 3: TRỤC NGHIỀN & ĐƯỜNG TẮT BĂNG BÊN PHẢI!", Color = Color3.fromRGB(175, 130, 255) },
+		{ M = 600, Title = "600M — KHU 4: KHE DUNG NHAM & 2 CỔNG BAY LÀN GIỮA!", Color = Color3.fromRGB(255, 118, 52) },
+		{ M = 800, Title = "800M — KHU 5: ĐẠI LỘ NƯỚC RÚT VỀ ĐÀI VINH QUANG!", Color = Color3.fromRGB(255, 220, 72) },
+		{ M = 1000, Title = "★ 1,000M — ĐÀI VINH QUANG KỸ SƯ CHẾ TẠO XE! ★", Color = Color3.fromRGB(95, 255, 155) },
+	}
+	for _, g in ipairs(gateSpecs) do
+		local gz = -g.M * GameConfig.STUDS_PER_METER
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"MilestonePillar_" .. tostring(g.M),
+				Vector3.new(3.4, 26, 3.8),
+				CFrame.new(side * 29.4, 11, gz),
+				Color3.fromRGB(48, 56, 72),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"MilestoneGlow_" .. tostring(g.M),
+				Vector3.new(0.85, 22, 1.0),
+				CFrame.new(side * 27.6, 11, gz),
+				g.Color,
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+		local signBeam = makeScenicPart(
+			scenicFolder,
+			"MilestoneSignBeam_" .. tostring(g.M),
+			Vector3.new(58, 3.8, 2.2),
+			CFrame.new(0, 20.6, gz),
+			Color3.fromRGB(28, 36, 52),
+			Enum.Material.Metal,
+			nil,
+			nil
+		)
+		attachArchSign(signBeam, g.Title, g.Color)
+	end
+
+	-- Vòm Cúp Hoàng Kim Khổng Lồ đứng thẳng (xoay Z 90° chuẩn trục Cylinder Roblox!) ngay sau Vạch Đích 1,000M (Z = -3026)
+	makeScenicPart(
+		scenicFolder,
+		"VictoryTrophyBase",
+		Vector3.new(18, 4, 10),
+		CFrame.new(0, 20, -3026),
+		Color3.fromRGB(42, 52, 68),
+		Enum.Material.Metal,
+		nil,
+		nil
+	)
+	makeScenicPart(
+		scenicFolder,
+		"VictoryTrophyCup",
+		Vector3.new(11, 8.5, 8.5),
+		CFrame.new(0, 27.5, -3026) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 212, 60),
+		Enum.Material.Neon,
+		nil,
+		Enum.PartType.Cylinder
+	)
+
+	-- C. Cảnh Quan 2 Bên Hẻm Núi 5 Quần Xã (Tất cả nằm ngoài |X| >= 30.5 tạo chiều sâu tốc độ siêu mượt!)
+	-- Khu 1 (0-200M): Vách đá sa thạch xếp tầng + Cụm cây thông + Cọc đèn dẫn đường
+	for i = 1, 8 do
+		local zPos = -65 - (i - 1) * 68
+		for _, side in ipairs({ -1, 1 }) do
+			local rockH = 26 + ((i * 7 + (if side > 0 then 5 else 0)) % 22)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1Mesa_" .. tostring(i),
+				Vector3.new(16, rockH, 24),
+				CFrame.new(side * 40, rockH * 0.5 - 4, zPos),
+				Color3.fromRGB(168, 106, 70),
+				Enum.Material.Sandstone,
+				nil,
+				nil
+			)
+			-- Cây thông 2 tầng trên đỉnh vách đá
+			local treeY = rockH - 4
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineTrunk",
+				Vector3.new(2.2, 6, 2.2),
+				CFrame.new(side * 37, treeY + 3, zPos),
+				Color3.fromRGB(98, 66, 44),
+				Enum.Material.Wood,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineCrown1",
+				Vector3.new(9, 6.5, 9),
+				CFrame.new(side * 37, treeY + 8, zPos),
+				Color3.fromRGB(48, 128, 70),
+				Enum.Material.Grass,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone1PineCrown2",
+				Vector3.new(6, 5.5, 6),
+				CFrame.new(side * 37, treeY + 13.5, zPos),
+				Color3.fromRGB(62, 152, 84),
+				Enum.Material.Grass,
+				nil,
+				nil
+			)
+			-- Cọc đèn dẫn hướng trên tường hẻm núi
+			makeScenicPart(
+				scenicFolder,
+				"Zone1GuideLight",
+				Vector3.new(1.4, 3.2, 1.4),
+				CFrame.new(side * 28.5, 21.6, zPos),
+				Color3.fromRGB(255, 200, 75),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
+
+	-- Khu 2 (200-400M): Trụ cầu treo khổng lồ cắm sâu xuống vực + dây cáp kim loại
+	for i = 1, 6 do
+		local zPos = -645 - (i - 1) * 95
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone2BridgeTower_" .. tostring(i),
+				Vector3.new(4.2, 82, 4.6),
+				CFrame.new(side * 31.2, -13, zPos),
+				Color3.fromRGB(74, 86, 104),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone2TowerBeacon",
+				Vector3.new(2.2, 2.2, 2.2),
+				CFrame.new(side * 31.2, 29.2, zPos),
+				Color3.fromRGB(85, 235, 255),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+			-- Cáp treo nghiêng từ đỉnh tháp cầu xuống mép cầu
+			makeScenicPart(
+				scenicFolder,
+				"Zone2BridgeCable",
+				Vector3.new(0.6, 0.6, 46),
+				CFrame.new(side * 30.2, 14.5, zPos - 20) * CFrame.Angles(math.rad(-32), 0, 0),
+				Color3.fromRGB(165, 185, 205),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+		end
+	end
+
+	-- Khu 3 (400-600M): Thạch nhũ băng khổng lồ bên phải (dẫn mắt Đường Tắt Băng) & trụ đá thép bên trái
+	for i = 1, 7 do
+		local zPos = -1245 - (i - 1) * 78
+		local iceH = 22 + (i % 3) * 8
+		makeScenicPart(
+			scenicFolder,
+			"Zone3IceSpire_" .. tostring(i),
+			Vector3.new(6.5, iceH, 7.5),
+			CFrame.new(35.5, iceH * 0.5 + 2, zPos) * CFrame.Angles(0, 0, math.rad(-14)),
+			Color3.fromRGB(120, 235, 255),
+			Enum.Material.Neon,
+			0.18,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone3IceOuter_" .. tostring(i),
+			Vector3.new(12, iceH + 10, 14),
+			CFrame.new(44, iceH * 0.5, zPos + 12),
+			Color3.fromRGB(185, 238, 255),
+			Enum.Material.Ice,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone3LeftCrag_" .. tostring(i),
+			Vector3.new(14, 30 + (i % 4) * 6, 18),
+			CFrame.new(-39, 12, zPos),
+			Color3.fromRGB(78, 76, 88),
+			Enum.Material.Slate,
+			nil,
+			nil
+		)
+	end
+
+	-- Khu 4 (600-800M): Vách núi lửa Obsidian + Thác Dung Nham cam rực + 3 Vòm Đá Cao (Y = 38)
+	for i = 1, 7 do
+		local zPos = -1840 - (i - 1) * 82
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone4VolcanoCliff_" .. tostring(i),
+				Vector3.new(16, 44, 24),
+				CFrame.new(side * 41, 18, zPos),
+				Color3.fromRGB(36, 30, 42),
+				Enum.Material.Basalt,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone4LavaFall_" .. tostring(i),
+				Vector3.new(2.2, 34, 4.5),
+				CFrame.new(side * 32.2, 14, zPos),
+				Color3.fromRGB(255, 92, 24),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
+	for _, archZ in ipairs({ -1920, -2110, -2300 }) do
+		makeScenicPart(
+			scenicFolder,
+			"Zone4VolcanoArch",
+			Vector3.new(66, 5.5, 11),
+			CFrame.new(0, 38, archZ),
+			Color3.fromRGB(44, 34, 48),
+			Enum.Material.Basalt,
+			nil,
+			nil
+		)
+		makeScenicPart(
+			scenicFolder,
+			"Zone4ArchLavaVein",
+			Vector3.new(52, 1.2, 1.8),
+			CFrame.new(0, 35.1, archZ),
+			Color3.fromRGB(255, 105, 30),
+			Enum.Material.Neon,
+			nil,
+			nil
+		)
+	end
+
+	-- Khu 5 (800-1,000M): Hàng cột đèn chiến thắng Vàng-Lục dẫn thẳng về Đài Vinh Quang!
+	for i = 1, 7 do
+		local zPos = -2465 - (i - 1) * 78
+		for _, side in ipairs({ -1, 1 }) do
+			makeScenicPart(
+				scenicFolder,
+				"Zone5VictoryPylon_" .. tostring(i),
+				Vector3.new(2.6, 22, 2.6),
+				CFrame.new(side * 30.8, 10, zPos),
+				Color3.fromRGB(48, 62, 58),
+				Enum.Material.Metal,
+				nil,
+				nil
+			)
+			makeScenicPart(
+				scenicFolder,
+				"Zone5VictoryLight_" .. tostring(i),
+				Vector3.new(1.4, 12, 1.4),
+				CFrame.new(side * 29.2, 14, zPos),
+				if i % 2 == 0 then Color3.fromRGB(255, 220, 72) else Color3.fromRGB(90, 255, 150),
+				Enum.Material.Neon,
+				nil,
+				nil
+			)
+		end
+	end
 end
 
 local function ensureFinishStopWall(world: Folder)
@@ -1827,6 +2388,7 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 		populateAirBoostGates(existing)
 		populateWorkshopLeaderboard(existing)
 		populateChampionShowcase(existing)
+		populateScenicEnvironment(existing)
 		ensureFinishStopWall(existing)
 		return existing
 	end
@@ -2041,20 +2603,15 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 		local meters = mIdx * 200
 		local mz = -meters * GameConfig.STUDS_PER_METER
 		local isGoal = (mIdx == 5)
-		local arch = makePart({
+		makePart({
 			Name = "MilestoneArch_" .. tostring(meters),
-			Size = Vector3.new(54, 3.2, 3.2),
-			Position = Vector3.new(0, 16, mz),
+			Size = Vector3.new(54, 2.2, 2.4),
+			Position = Vector3.new(0, 16.5, mz),
 			Color = if isGoal then Color3.fromRGB(85, 250, 130) else Color3.fromRGB(255, 205, 75),
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = trackFolder,
 		})
-		attachMilestoneSign(
-			arch,
-			if isGoal then "ĐÍCH 1000M - ĐÀI VINH QUANG KỸ SƯ!" else string.format("CỘT MỐC %dM", meters),
-			if isGoal then Color3.fromRGB(25, 125, 60) else Color3.fromRGB(35, 55, 95)
-		)
 	end
 
 	populateSkyBoltRings(world)
@@ -2062,6 +2619,7 @@ function CanyonTrackBuilder.BuildWorld(): Folder
 	populateAirBoostGates(world)
 	populateWorkshopLeaderboard(world)
 	populateChampionShowcase(world)
+	populateScenicEnvironment(world)
 	ensureFinishStopWall(world)
 
 	return world
@@ -2076,7 +2634,7 @@ return CanyonTrackBuilder
 					<string name="Name">CartBuilderService</string>
 					<string name="ScriptGuid">{E532FA92-2723-5D45-9D38-A44ACF315F84}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Trái tim chế tạo 2D -> 3D của Game 08 (v2.3 Cross-Audited Hardened):
+-- Trái tim chế tạo 2D -> 3D của Draw & Weld Cart Survival (Hardened):
 -- 1. Lọc chống DoS & NaN trên mảng bản vẽ (tối đa 96 phần tử thô), lưu tự động bản vẽ tự chế của người chơi vào DataManager.
 -- 2. Thanh xương sống StructuralSpine tính động theo khung vẽ thật (CanCollide=false, Massless=true) để bánh xe vẽ ở mọi hàng đều chạm đất 100%!
 -- 3. Cân bằng chống lật ngửa 3 trục (AlignType.AllAxes) mềm mại, gán NetworkOwner theo sự kiện Occupant (0ms độ trễ lái) kèm kiểm tra chống hack tốc độ trên Server!
@@ -2128,6 +2686,7 @@ export type ActiveCartState = {
 	ThrusterParts: { Part },
 	GliderWingParts: { Part },
 	MagnetParts: { Part },
+	SpringParts: { Part },
 	NitroForce: VectorForce,
 	SteerForce: VectorForce,
 	LiftForce: VectorForce,
@@ -2142,12 +2701,17 @@ export type ActiveCartState = {
 	StartZ: number,
 	LastValidatedPos: Vector3,
 	WarpGraceUntil: number,
+	LastFlipClock: number,
+	LastSpringJumpClock: number,
 	MaxMetersThisRun: number,
 	PersonalBestAtLaunch: number,
 	PassedPersonalBest: boolean,
 	LaunchClock: number,
 	FinishElapsedSec: number?,
 	RingsCollectedCount: number,
+	AirComboCount: number,
+	IsOverdrive: boolean,
+	ReportedOverdrive500: boolean,
 	BoltsEarnedThisRun: number,
 	UsedRocketWarp: boolean,
 	IsNewDistanceRecord: boolean,
@@ -2323,6 +2887,8 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 		local meters = if alreadyFinished1000M then GameConfig.TARGET_DISTANCE_M else math.floor(st.MaxMetersThisRun)
 		local elapsedSec = st.FinishElapsedSec or math.max(0.1, os.clock() - st.LaunchClock)
 		local ringsCount = st.RingsCollectedCount
+		local maxAirCombo = st.AirComboCount
+		local wasOverdrive = st.IsOverdrive
 		local initialBlocks = st.InitialBlocks
 		local totalBlueprintCells = st.TotalBlueprintCells
 		local totalBoltsThisRun = st.BoltsEarnedThisRun
@@ -2344,14 +2910,20 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 		local isNewRecord = wasNewDistAtFinish
 		if meters >= 8 then
 			local baseBolts = math.max(3, math.floor(meters / 6)) + math.floor(meters / 200) * 20
+			if wasOverdrive then
+				baseBolts = math.floor(baseBolts * GameConfig.OVERDRIVE.RewardMultiplier + 0.5)
+			end
 			local granted = DataManager.AddBolts(player, baseBolts)
 			totalBoltsThisRun += granted
 			local profAfter = DataManager.GetProfile(player)
 			if granted > 0 and profAfter then
-				AnalyticsTracker.LogBoltsSource(player, granted, profAfter.GoldBolts, "Gameplay", "RunHarvest")
+				AnalyticsTracker.LogBoltsSource(player, granted, profAfter.GoldBolts, "Gameplay", if wasOverdrive then "OverdriveHarvest" else "RunHarvest")
 			end
 			if DataManager.RecordRunDistance(player, meters, alreadyFinished1000M) then
 				isNewRecord = true
+			end
+			if wasOverdrive then
+				DataManager.RecordOverdriveMeters(player, meters)
 			end
 			-- Ghi nhận tiến độ Thử Thách Tuần UTC cuối lượt chạy
 			local weekSpec = GameConfig.GetActiveWeeklyChallenge(math.floor(os.time() / (7 * 86400)))
@@ -2363,11 +2935,12 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 			DataManager.RequestSavePlayer(player)
 
 			local recTag = if isNewRecord then " [KỶ LỤC MỚI!]" else ""
+			local odTag = if wasOverdrive then " [OVERDRIVE x1.6]" else ""
 			local prefix = if reasonPrefix then (reasonPrefix .. " ") else ""
 			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 				player,
-				string.format("%sĐạt %dM%s! Thu hoạch +%d Ốc Vít Vàng! Vẽ cải tiến xe và phóng tiếp nào!", prefix, meters, recTag, granted),
-				Color3.fromRGB(255, 220, 85)
+				string.format("%sĐạt %dM%s%s! Thu hoạch +%d Ốc Vít Vàng! Vẽ cải tiến xe và phóng tiếp nào!", prefix, meters, odTag, recTag, granted),
+				if wasOverdrive then Color3.fromRGB(255, 130, 85) else Color3.fromRGB(255, 220, 85)
 			)
 		end
 
@@ -2379,6 +2952,8 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 				IsNewRecord = isNewRecord,
 				BoltsEarned = totalBoltsThisRun,
 				RingsCollected = ringsCount,
+				MaxAirCombo = maxAirCombo,
+				IsOverdrive = wasOverdrive,
 				BlocksIntact = blocksIntact,
 				InitialBlocks = initialBlocks,
 				ElapsedSec = math.floor(elapsedSec * 100 + 0.5) / 100,
@@ -2616,6 +3191,7 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	local gliderWingCount = 0
 	local magnetCount = 0
 	local bumperCount = 0
+	local springCount = 0
 
 	-- Chặn DoS: Chỉ duyệt tối đa MAX_RAW_PAYLOAD_ENTRIES (96) phần tử đầu tiên và lọc NaN nghiêm ngặt!
 	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
@@ -2671,6 +3247,12 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 					elseif cType == GameConfig.CELL_TYPES.BumperBlock then
 						if bumperCount < GameConfig.MAX_BUMPER_BLOCKS then
 							bumperCount += 1
+							occupied[key] = true
+							table.insert(clean, { col, row, cType })
+						end
+					elseif cType == GameConfig.CELL_TYPES.SpringBlock then
+						if springCount < GameConfig.MAX_SPRING_BLOCKS then
+							springCount += 1
 							occupied[key] = true
 							table.insert(clean, { col, row, cType })
 						end
@@ -2745,7 +3327,7 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	return clean
 end
 
-function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any): boolean
+function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any, isOverdrive: boolean?): boolean
 	local now = os.clock()
 	if lastSpawnClock[player] and (now - lastSpawnClock[player]) < 1.1 then
 		return false
@@ -2754,6 +3336,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 		return false
 	end
 	lastSpawnClock[player] = now
+	local overdriveMode = (isOverdrive == true)
 
 	if activeCarts[player] and activeCarts[player].MaxMetersThisRun >= 12 then
 		CartBuilderService.RecallAndRewardPlayer(player, "Thu hồi xe cũ:")
@@ -2768,6 +3351,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	local matKey = DataManager.GetMaterialTierForPlayer(player)
 	local matSpec = GameConfig.MATERIALS[matKey] or GameConfig.MATERIALS.Wood
 	local frameColor = resolveFrameBaseColor(player, matSpec)
+	local hasVIP = prof ~= nil and prof.HasTitaniumVIP
 	local hasMonsterWheels = prof ~= nil and prof.HasMonsterWheels
 
 	local bayOrigin = getOrAssignBayPos(player)
@@ -2819,6 +3403,41 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 		return bayOrigin + Vector3.new(0, localY, localZ)
 	end
 
+	-- Update 3.0: Helper gắn chi tiết trang trí 3D nhẹ (Massless, CanCollide=false, Parent trực tiếp vào khối mẹ để văng/hủy cùng khối!)
+	local function attachDecorPart(
+		parentPart: BasePart,
+		name: string,
+		size: Vector3,
+		localOffset: CFrame,
+		col: Color3,
+		mat: Enum.Material,
+		shape: Enum.PartType?
+	): Part
+		local dp = Instance.new("Part")
+		dp.Name = name
+		dp.Size = size
+		dp.CFrame = parentPart.CFrame * localOffset
+		if shape then
+			dp.Shape = shape
+		end
+		dp.Color = col
+		dp.Material = mat
+		dp.Anchored = false
+		dp.CanCollide = false
+		dp.CanQuery = false
+		dp.CanTouch = false
+		dp.Massless = true
+		dp.TopSurface = Enum.SurfaceType.Smooth
+		dp.BottomSurface = Enum.SurfaceType.Smooth
+		dp.Parent = parentPart
+
+		local dw = Instance.new("WeldConstraint")
+		dw.Part0 = parentPart
+		dw.Part1 = dp
+		dw.Parent = dp
+		return dp
+	end
+
 	local seatPos = cellToWorldPos(seatCol, seatRow)
 	local driverSeat = Instance.new("VehicleSeat")
 	driverSeat.Name = "DriverSeat"
@@ -2830,6 +3449,32 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	driverSeat.Anchored = false
 	driverSeat.Parent = cartModel
 	cartModel.PrimaryPart = driverSeat
+
+	-- Khung chống lật RollCage gọn đẹp gắn phía sau ghế lái (không che mặt nhân vật)
+	local rollColor = if overdriveMode
+		then Color3.fromRGB(255, 72, 55)
+		elseif hasVIP then Color3.fromRGB(255, 205, 65)
+		else Color3.fromRGB(85, 195, 255)
+	for _, side in ipairs({ -1, 1 }) do
+		attachDecorPart(
+			driverSeat,
+			"RollCagePost",
+			Vector3.new(0.24, 2.35, 0.24),
+			CFrame.new(side * (width * 0.34), 1.55, cellS * 0.45),
+			Color3.fromRGB(68, 76, 92),
+			Enum.Material.Metal,
+			nil
+		)
+	end
+	attachDecorPart(
+		driverSeat,
+		"RollCageTopBar",
+		Vector3.new(width * 0.72, 0.24, 0.28),
+		CFrame.new(0, 2.7, cellS * 0.45),
+		rollColor,
+		Enum.Material.Neon,
+		nil
+	)
 
 	-- Thanh xương sống StructuralSpine vô hình (CanCollide = false, Massless = true) ôm vừa khít chiều dài xe thật,
 	-- đảm bảo bánh xe vẽ ở BẤT KỲ hàng nào (row 1..6) đều tiếp đất 100% không bị kênh gầm!
@@ -2882,6 +3527,19 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	ringChimeSnd.PlaybackSpeed = 1.55
 	ringChimeSnd.Parent = driverSeat
 
+	local springJumpSnd = Instance.new("Sound")
+	springJumpSnd.Name = "SpringJumpSound"
+	springJumpSnd.SoundId = GameConfig.SOUNDS.WeldBuild
+	springJumpSnd.Volume = 0.72
+	springJumpSnd.PlaybackSpeed = 1.65
+	springJumpSnd.Parent = driverSeat
+
+	local springEq = Instance.new("EqualizerSoundEffect")
+	springEq.LowGain = 5
+	springEq.MidGain = 2
+	springEq.HighGain = 6
+	springEq.Parent = springJumpSnd
+
 	local rootAtt = Instance.new("Attachment")
 	rootAtt.Name = "CenterAtt"
 	rootAtt.Parent = driverSeat
@@ -2924,8 +3582,8 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	local headlight = Instance.new("SpotLight")
 	headlight.Name = "FrontHeadlight"
 	headlight.Face = Enum.NormalId.Front
-	headlight.Color = Color3.fromRGB(255, 246, 225)
-	headlight.Brightness = 1.35
+	headlight.Color = if overdriveMode then Color3.fromRGB(255, 118, 72) else Color3.fromRGB(255, 246, 225)
+	headlight.Brightness = if overdriveMode then 1.85 else 1.35
 	headlight.Range = 42
 	headlight.Angle = 58
 	headlight.Parent = driverSeat
@@ -2991,6 +3649,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 	local thrusters: { Part } = {}
 	local gliderWings: { Part } = {}
 	local magnets: { Part } = {}
+	local springs: { Part } = {}
 	local blockCount = 0
 
 	for _, cell in ipairs(cells) do
@@ -3039,10 +3698,81 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 			bmp:SetAttribute("BaseColor", bmp.Color)
 			bmp.Parent = cartModel
 
+			-- Thanh cản gai vàng kim phía mũi Khối Giáp Giảm Chấn (đồng bộ phong cách ảnh bìa!)
+			attachDecorPart(
+				bmp,
+				"BumperBar",
+				Vector3.new(width * 0.96, cellS * 0.42, 0.36),
+				CFrame.new(0, 0, -(cellS * 0.54)),
+				Color3.fromRGB(255, 200, 55),
+				Enum.Material.Metal,
+				nil
+			)
+			for _, spX in ipairs({ -1.35, 0, 1.35 }) do
+				attachDecorPart(
+					bmp,
+					"BumperSpike",
+					Vector3.new(0.32, 0.32, 0.46),
+					CFrame.new(spX, 0, -(cellS * 0.72)),
+					Color3.fromRGB(255, 225, 110),
+					Enum.Material.Neon,
+					nil
+				)
+			end
+
 			local w = Instance.new("WeldConstraint")
 			w.Part0 = driverSeat
 			w.Part1 = bmp
 			w.Parent = bmp
+		elseif cType == GameConfig.CELL_TYPES.SpringBlock then
+			blockCount += 1
+			local spr = Instance.new("Part")
+			spr.Name = "SpringBlock_" .. tostring(blockCount)
+			spr.Size = Vector3.new(width * 0.72, cellS * 0.94, cellS * 0.94)
+			spr.CFrame = CFrame.new(wPos)
+			spr.Color = Color3.fromRGB(165, 245, 75)
+			spr.Material = Enum.Material.Neon
+			spr.Anchored = false
+			spr.CanCollide = false
+			spr.Massless = true
+			spr:SetAttribute("IsBreakableBlock", true)
+			spr:SetAttribute("IsSpringBlock", true)
+			spr:SetAttribute("BlockId", blockCount)
+			spr:SetAttribute("BlockHP", matSpec.BlockHealth)
+			spr:SetAttribute("MaxBlockHP", matSpec.BlockHealth)
+			spr:SetAttribute("BaseColor", spr.Color)
+			spr.Parent = cartModel
+
+			-- 2 vòng coil nén Neon xếp tầng trên Khối Lò Xo Nhảy
+			for _, coilY in ipairs({ -0.45, 0.45 }) do
+				attachDecorPart(
+					spr,
+					"SpringCoil",
+					Vector3.new(width * 0.82, 0.24, cellS * 1.06),
+					CFrame.new(0, coilY, 0),
+					Color3.fromRGB(215, 255, 125),
+					Enum.Material.Neon,
+					nil
+				)
+			end
+
+			local sprFx = Instance.new("ParticleEmitter")
+			sprFx.Name = "SpringBurstFX"
+			sprFx.Color = ColorSequence.new(Color3.fromRGB(220, 255, 130), Color3.fromRGB(85, 235, 95))
+			sprFx.Size = NumberSequence.new(0.55, 0.08)
+			sprFx.Lifetime = NumberRange.new(0.22, 0.42)
+			sprFx.Speed = NumberRange.new(12, 24)
+			sprFx.SpreadAngle = Vector2.new(45, 45)
+			sprFx.EmissionDirection = Enum.NormalId.Bottom
+			sprFx.LightEmission = 0.9
+			sprFx.Enabled = false
+			sprFx.Parent = spr
+
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = driverSeat
+			w.Part1 = spr
+			w.Parent = spr
+			table.insert(springs, spr)
 		elseif cType == GameConfig.CELL_TYPES.Thruster then
 			local thr = Instance.new("Part")
 			thr.Name = "NitroThruster"
@@ -3057,6 +3787,16 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 
 			local equippedSkinId = DataManager.GetEquippedFlameSkin(player)
 			local skinSpec = GameConfig.FLAME_SKINS[equippedSkinId] or GameConfig.FLAME_SKINS.ClassicOrange
+			-- Nòng đốt phản lực Neon ở đuôi ống phóng (tự đổi màu khi đổi Flame Skin!)
+			attachDecorPart(
+				thr,
+				"ThrusterNozzle",
+				Vector3.new(cellS * 0.48, cellS * 0.72, cellS * 0.72),
+				CFrame.new(0, 0, cellS * 0.65) * CFrame.Angles(0, math.rad(90), 0),
+				skinSpec.ColorStart,
+				Enum.Material.Neon,
+				Enum.PartType.Cylinder
+			)
 			local flame = Instance.new("ParticleEmitter")
 			flame.Name = "NitroFlame"
 			flame.Color = ColorSequence.new(skinSpec.ColorStart, skinSpec.ColorEnd)
@@ -3120,6 +3860,17 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 			mag:SetAttribute("BaseColor", mag.Color)
 			mag.Parent = cartModel
 
+			-- Vòng phát sóng từ tính Neon bao quanh Khối Nam Châm
+			attachDecorPart(
+				mag,
+				"MagnetRing",
+				Vector3.new(width * 0.84, 0.22, cellS * 1.08),
+				CFrame.new(0, 0, 0),
+				Color3.fromRGB(130, 235, 255),
+				Enum.Material.Neon,
+				nil
+			)
+
 			local pulse = Instance.new("ParticleEmitter")
 			pulse.Name = "MagnetPulse"
 			pulse.Color = ColorSequence.new(Color3.fromRGB(255, 160, 255), Color3.fromRGB(115, 230, 255))
@@ -3152,6 +3903,28 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 				wheel.Anchored = false
 				wheel.CanCollide = true
 				wheel.Parent = cartModel
+
+				-- Mâm La-Zăng & Thanh Nan Hoa quay tít theo lốp (Vàng Kim cho Monster Wheels, Bạc Sáng cho lốp chuẩn!)
+				local rimColor = if hasMonsterWheels then Color3.fromRGB(255, 205, 65) else Color3.fromRGB(205, 220, 238)
+				local rimDia = wheelDia * 0.52
+				attachDecorPart(
+					wheel,
+					"WheelRim",
+					Vector3.new(wheelThickness + 0.08, rimDia, rimDia),
+					CFrame.new(0, 0, 0),
+					rimColor,
+					Enum.Material.Metal,
+					Enum.PartType.Cylinder
+				)
+				attachDecorPart(
+					wheel,
+					"WheelSpoke",
+					Vector3.new(wheelThickness + 0.14, rimDia * 0.24, rimDia * 0.92),
+					CFrame.new(0, 0, 0),
+					if hasMonsterWheels then Color3.fromRGB(255, 235, 130) else Color3.fromRGB(115, 215, 255),
+					Enum.Material.Neon,
+					nil
+				)
 
 				local attChassis = Instance.new("Attachment")
 				attChassis.WorldPosition = wPos + axleOffset
@@ -3187,6 +3960,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 		ThrusterParts = thrusters,
 		GliderWingParts = gliderWings,
 		MagnetParts = magnets,
+		SpringParts = springs,
 		NitroForce = nitroVF,
 		SteerForce = steerVF,
 		LiftForce = liftVF,
@@ -3201,12 +3975,17 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 		StartZ = GameConfig.TRACK_START_Z,
 		LastValidatedPos = driverSeat.Position,
 		WarpGraceUntil = 0,
+		LastFlipClock = 0,
+		LastSpringJumpClock = 0,
 		MaxMetersThisRun = 0,
 		PersonalBestAtLaunch = if prof then math.floor(prof.BestMeters) else 0,
 		PassedPersonalBest = false,
 		LaunchClock = now,
 		FinishElapsedSec = nil,
 		RingsCollectedCount = 0,
+		AirComboCount = 0,
+		IsOverdrive = overdriveMode,
+		ReportedOverdrive500 = false,
 		BoltsEarnedThisRun = 0,
 		UsedRocketWarp = false,
 		IsNewDistanceRecord = false,
@@ -3273,6 +4052,13 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any
 			Color3.fromRGB(115, 250, 165)
 		)
 	end
+	if overdriveMode then
+		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			player,
+			"CHẾ ĐỘ SIÊU KHÓ [OVERDRIVE x1.6 VÍT] ĐÃ KÍCH HOẠT! Sát thương x1.65 & toàn bộ Ốc Vít nhân x1.6!",
+			Color3.fromRGB(255, 105, 65)
+		)
+	end
 	return true
 end
 
@@ -3302,6 +4088,108 @@ function CartBuilderService.SetNitroState(player: Player, active: boolean)
 		return
 	end
 	st.NitroActive = active
+end
+
+function CartBuilderService.FlipActiveCart(player: Player): (boolean, string)
+	local st = activeCarts[player]
+	if not st or not st.Seat.Parent then
+		return false, "Bạn chưa xuất xưởng xe nào để dựng thẳng!"
+	end
+	if st.Seat.Occupant == nil then
+		return false, "Hãy ngồi lên ghế lái để dùng nút Lật Xe [G]!"
+	end
+	if st.Finished1000M then
+		return false, "Xe của bạn đã cán đích 1,000M rồi!"
+	end
+	local now = os.clock()
+	local remain = GameConfig.FLIP_COOLDOWN_SEC - (now - st.LastFlipClock)
+	if remain > 0.05 then
+		return false, string.format("Lật Xe đang hồi chiêu! Thử lại sau %.1fs.", remain)
+	end
+	local pos = st.Seat.Position
+	local curVel = st.Seat.AssemblyLinearVelocity
+	if pos.Y < -1.5 or pos.Z > (GameConfig.TRACK_START_Z + 65) then
+		return false, "Xe đã rơi khỏi mặt đường, không thể dựng thẳng!"
+	end
+	if pos.Y > 48 or math.abs(curVel.Y) > 14 then
+		return false, "Xe đang bay/rơi trên không, hãy đợi chạm đường rồi dựng thẳng!"
+	end
+
+	-- Giữ nguyên tuyệt đối X và Z, chỉ nâng nhẹ +4.2 studs & hướng thẳng -Z (chống lợi dụng nhảy vượt quãng đường!)
+	local safePos = Vector3.new(pos.X, pos.Y + GameConfig.VEHICLE.FlipLiftStuds, pos.Z)
+	st.LastFlipClock = now
+	st.WarpGraceUntil = now + 0.65
+	st.LastValidatedPos = safePos
+	st.Model:PivotTo(CFrame.new(safePos))
+	for _, desc in ipairs(st.Model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+	st.Seat.AssemblyLinearVelocity = Vector3.new(0, 4, math.clamp(curVel.Z, -GameConfig.VEHICLE.FlipMaxForwardSpeed, 0))
+	local buildSnd = st.Seat:FindFirstChild("WeldBuildSound")
+	if buildSnd and buildSnd:IsA("Sound") then
+		buildSnd.PlaybackSpeed = 1.35
+		buildSnd:Play()
+	end
+	return true, "Đã dựng thẳng xe! (Hồi chiêu 5s)"
+end
+
+function CartBuilderService.TriggerSpringJump(player: Player): (boolean, string)
+	local st = activeCarts[player]
+	if not st or not st.Seat.Parent then
+		return false, "Bạn chưa xuất xưởng xe nào!"
+	end
+	if st.Seat.Occupant == nil then
+		return false, "Hãy ngồi lên ghế lái để kích hoạt Lò Xo Nhảy [E]!"
+	end
+	if st.Finished1000M then
+		return false, "Xe của bạn đã cán đích 1,000M rồi!"
+	end
+
+	local intactSprings = 0
+	for _, spr in ipairs(st.SpringParts) do
+		if spr.Parent == st.Model and spr:GetAttribute("IsBreakableBlock") == true then
+			intactSprings += 1
+		end
+	end
+	if intactSprings <= 0 then
+		return false, "Xe không có Khối Lò Xo Nhảy [⬆] còn nguyên! Vẽ thêm cọ 8 trong Bảng Vẽ [B]!"
+	end
+
+	local now = os.clock()
+	local remain = GameConfig.VEHICLE.SpringJumpCooldownSec - (now - st.LastSpringJumpClock)
+	if remain > 0.05 then
+		return false, string.format("Lò Xo đang nạp nén! Thử lại sau %.1fs.", remain)
+	end
+
+	local pos = st.Seat.Position
+	local curVel = st.Seat.AssemblyLinearVelocity
+	if pos.Y < -1.5 or pos.Y > 44 or math.abs(curVel.Y) > 12 then
+		return false, "Chạm mặt đường để nạp lại Lò Xo Nhảy!"
+	end
+
+	local upVel = math.min(60, GameConfig.VEHICLE.SpringBaseUpVelocity + intactSprings * GameConfig.VEHICLE.SpringExtraUpPerBlock)
+	local finalUp = math.min(62, math.max(curVel.Y, 0) * 0.2 + upVel)
+	local nextZ = math.max(-GameConfig.VEHICLE.SpringMaxSpeedZ, math.min(curVel.Z, -20) - GameConfig.VEHICLE.SpringForwardBoost)
+
+	st.LastSpringJumpClock = now
+	st.WarpGraceUntil = math.max(st.WarpGraceUntil, now + 0.35)
+	st.Seat.AssemblyLinearVelocity = Vector3.new(curVel.X * 0.85, finalUp, nextZ)
+
+	local snd = st.Seat:FindFirstChild("SpringJumpSound")
+	if snd and snd:IsA("Sound") then
+		snd:Play()
+	end
+	for _, spr in ipairs(st.SpringParts) do
+		if spr.Parent == st.Model and spr:GetAttribute("IsBreakableBlock") == true then
+			local fx = spr:FindFirstChild("SpringBurstFX")
+			if fx and fx:IsA("ParticleEmitter") then
+				fx:Emit(14)
+			end
+		end
+	end
+	return true, ""
 end
 
 function CartBuilderService.CanUseRocketWarp(player: Player): boolean
@@ -3334,6 +4222,7 @@ function CartBuilderService.RefillAndHealActiveCart(player: Player): boolean
 		emitRepairFlash(st.Seat.Position)
 		local weldSnd = st.Seat:FindFirstChild("WeldBuildSound") :: Sound?
 		if weldSnd then
+			weldSnd.PlaybackSpeed = 1.0
 			weldSnd:Play()
 		end
 	end
@@ -3404,6 +4293,10 @@ function CartBuilderService.RefreshActiveCartFlameSkin(player: Player)
 		local em = thr:FindFirstChild("NitroFlame") :: ParticleEmitter?
 		if em then
 			em.Color = seq
+		end
+		local noz = thr:FindFirstChild("ThrusterNozzle") :: BasePart?
+		if noz then
+			noz.Color = skinSpec.ColorStart
 		end
 	end
 end
@@ -3612,7 +4505,8 @@ function CartBuilderService.StepAll(dt: number)
 		-- 5. Đốt hoặc Sạc lại nhiên liệu phản lực Nitro [F] (hỗ trợ Sự Kiện Toàn Phòng OverchargeNitro, TailwindBoost & Hút Gió!)
 		local burningNitro = st.NitroActive and (#st.ThrusterParts > 0) and (st.NitroFuel > 1)
 		if burningNitro then
-			st.NitroFuel = math.max(0, st.NitroFuel - GameConfig.VEHICLE.NitroBurnPerSec * dt)
+			local odBurnMult = if st.IsOverdrive then GameConfig.OVERDRIVE.NitroBurnMultiplier else 1.0
+			st.NitroFuel = math.max(0, st.NitroFuel - GameConfig.VEHICLE.NitroBurnPerSec * odBurnMult * dt)
 			if st.NitroFuel <= 0 then
 				st.NitroActive = false
 			end
@@ -3726,9 +4620,11 @@ function CartBuilderService.StepAll(dt: number)
 									if math.abs(localPos.X) <= half.X and math.abs(localPos.Y) <= half.Y and math.abs(localPos.Z) <= half.Z then
 										st.BlockHazardHitClocks[cdKey] = now
 										local isBumper = (part:GetAttribute("IsBumperBlock") == true)
+										local odDmgMult = if st.IsOverdrive then GameConfig.OVERDRIVE.DamageMultiplier else 1.0
+										local rawDmg = dmg * odDmgMult
 										local appliedDmg = if isBumper
-											then math.max(1, math.floor(dmg * (1 - GameConfig.VEHICLE.BumperDamageReduction)))
-											else dmg
+											then math.max(1, math.floor(rawDmg * (1 - GameConfig.VEHICLE.BumperDamageReduction)))
+											else math.max(1, math.floor(rawDmg))
 										local hp = (tonumber(part:GetAttribute("BlockHP")) or 45) - appliedDmg
 										if hp <= 0 then
 											updateBlockDamageVisual(part, 0)
@@ -3783,10 +4679,14 @@ function CartBuilderService.StepAll(dt: number)
 						local baseRadius = tonumber(ringObj:GetAttribute("RingRadius")) or GameConfig.SKY_RING_PICKUP_RADIUS
 						if (ringObj.Position - seat.Position).Magnitude <= (baseRadius + magnetExtraRadius) then
 							st.CollectedSkyRings[ringId] = true
+							st.AirComboCount = math.min(GameConfig.AIR_COMBO.MaxMultiplierCount, st.AirComboCount + 1)
+							local comboMult = 1 + (st.AirComboCount - 1) * GameConfig.AIR_COMBO.BonusPerStep
+							local odMult = if st.IsOverdrive then GameConfig.OVERDRIVE.RewardMultiplier else 1.0
 							local baseReward = (tonumber(ringObj:GetAttribute("RingRewardBolts")) or GameConfig.SKY_RING_REWARD_BOLTS) + magnetBonusBolts
 							if liveEventId == "DoubleSkyRings" then
 								baseReward *= 2
 							end
+							baseReward = math.floor(baseReward * comboMult * odMult + 0.5)
 							local granted = DataManager.AddBolts(player, baseReward)
 							st.RingsCollectedCount += 1
 							st.BoltsEarnedThisRun += granted
@@ -3807,15 +4707,18 @@ function CartBuilderService.StepAll(dt: number)
 
 							local chime = seat:FindFirstChild("RingChimeSound") :: Sound?
 							if chime then
+								chime.PlaybackSpeed = GameConfig.AIR_COMBO.MinPitch + (st.AirComboCount - 1) * GameConfig.AIR_COMBO.PitchStep
 								chime:Play()
 							end
 
-							local magnetTag = if intactMagnets > 0 then " [NAM CHÂM HÚT!]" else ""
+							local comboTag = if st.AirComboCount >= 2 then string.format(" [COMBO x%d!]", st.AirComboCount) else ""
+							local magnetTag = if intactMagnets > 0 then " [NAM CHÂM!]" else ""
 							local eventTag = if liveEventId == "DoubleSkyRings" then " [x2 SỰ KIỆN!]" else ""
+							local odTag = if st.IsOverdrive then " [x1.6 OD!]" else ""
 							RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 								player,
-								string.format("THU HOẠCH VÒNG THƯỞNG%s%s! Nhận ngay +%d Ốc Vít Vàng!", magnetTag, eventTag, granted),
-								Color3.fromRGB(255, 225, 65)
+								string.format("VÒNG THƯỞNG%s%s%s%s! Nhận ngay +%d Ốc Vít Vàng!", comboTag, magnetTag, eventTag, odTag, granted),
+								if st.AirComboCount >= 3 then Color3.fromRGB(115, 255, 225) else Color3.fromRGB(255, 225, 65)
 							)
 							local ringQuest = GameConfig.DAILY_QUESTS.CollectRings2
 							if ringQuest and DataManager.AdvanceDailyQuest(player, ringQuest.Id, 1, ringQuest.Target, false) then
@@ -3857,6 +4760,9 @@ function CartBuilderService.StepAll(dt: number)
 						local gateRadius = tonumber(gateObj:GetAttribute("GateRadius")) or GameConfig.AIR_BOOST_GATE_RADIUS
 						if (gateObj.Position - seat.Position).Magnitude <= (gateRadius + gateExtraRadius) then
 							st.TriggeredAirGates[gateId] = true
+							st.AirComboCount = math.min(GameConfig.AIR_COMBO.MaxMultiplierCount, st.AirComboCount + 1)
+							local comboMultGate = 1 + (st.AirComboCount - 1) * GameConfig.AIR_COMBO.BonusPerStep
+							local odMultGate = if st.IsOverdrive then GameConfig.OVERDRIVE.RewardMultiplier else 1.0
 							local boostedZ = -math.max(-curVel.Z, GameConfig.VEHICLE.AirGateForwardSpeed)
 							local boostedY = math.max(curVel.Y, GameConfig.VEHICLE.AirGateUpwardVelocity)
 							local airVel = Vector3.new(curVel.X, boostedY, boostedZ)
@@ -3869,6 +4775,7 @@ function CartBuilderService.StepAll(dt: number)
 							if liveEventId == "DoubleSkyRings" then
 								baseGateBolts *= 2
 							end
+							baseGateBolts = math.floor(baseGateBolts * comboMultGate * odMultGate + 0.5)
 							local granted = DataManager.AddBolts(player, baseGateBolts)
 							st.BoltsEarnedThisRun += granted
 							if granted > 0 and prof then
@@ -3878,11 +4785,13 @@ function CartBuilderService.StepAll(dt: number)
 
 							local chime = seat:FindFirstChild("RingChimeSound") :: Sound?
 							if chime then
+								chime.PlaybackSpeed = GameConfig.AIR_COMBO.MinPitch + (st.AirComboCount - 1) * GameConfig.AIR_COMBO.PitchStep
 								chime:Play()
 							end
+							local comboGateTag = if st.AirComboCount >= 2 then string.format(" [COMBO x%d!]", st.AirComboCount) else ""
 							RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 								player,
-								string.format("CỔNG BAY KHÔNG TRUNG! Đẩy siêu tốc, hồi +35%% Nitro & +%d Ốc Vít!", granted),
+								string.format("CỔNG BAY KHÔNG TRUNG%s! Đẩy siêu tốc, hồi +35%% Nitro & +%d Ốc Vít!", comboGateTag, granted),
 								Color3.fromRGB(95, 255, 205)
 							)
 						end
@@ -3920,6 +4829,7 @@ function CartBuilderService.StepAll(dt: number)
 			st.PassedPersonalBest = true
 			local chime = seat:FindFirstChild("RingChimeSound") :: Sound?
 			if chime then
+				chime.PlaybackSpeed = 1.55
 				chime:Play()
 			end
 			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
@@ -3943,6 +4853,22 @@ function CartBuilderService.StepAll(dt: number)
 				)
 			end
 		end
+		if st.IsOverdrive and not st.ReportedOverdrive500 and curMeters >= 500 then
+			st.ReportedOverdrive500 = true
+			local prevOd = if prof then prof.BestOverdriveMeters else 0
+			DataManager.RecordOverdriveMeters(player, curMeters)
+			if prevOd < 500 then
+				DataManager.RequestSavePlayer(player)
+				local odAch = GameConfig.ACHIEVEMENTS.OverdriveSurvivor
+				if odAch then
+					RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+						player,
+						string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", odAch.Title, odAch.RewardBolts),
+						Color3.fromRGB(255, 130, 75)
+					)
+				end
+			end
+		end
 
 		if not st.Finished1000M and curMeters >= (GameConfig.TARGET_DISTANCE_M - 3) then
 			st.Finished1000M = true
@@ -3950,18 +4876,24 @@ function CartBuilderService.StepAll(dt: number)
 			local finishElapsed = math.max(1.0, os.clock() - st.LaunchClock)
 			st.FinishElapsedSec = finishElapsed
 			local fanfare = Instance.new("Sound")
+			fanfare.Name = "FinishFanfareSound"
 			fanfare.SoundId = GameConfig.SOUNDS.FinishFanfare
 			fanfare.Volume = 0.9
 			fanfare.Parent = seat
 			fanfare:Play()
+			Debris:AddItem(fanfare, 6)
 			emitFinishFireworks(seat.Position)
 
-			local jackpot = DataManager.AddBolts(player, 250)
+			local jackpotBase = if st.IsOverdrive then math.floor(250 * GameConfig.OVERDRIVE.RewardMultiplier + 0.5) else 250
+			local jackpot = DataManager.AddBolts(player, jackpotBase)
 			st.BoltsEarnedThisRun += jackpot
 			if jackpot > 0 and prof then
-				AnalyticsTracker.LogBoltsSource(player, jackpot, prof.GoldBolts, "Gameplay", "Finish1000MJackpot")
+				AnalyticsTracker.LogBoltsSource(player, jackpot, prof.GoldBolts, "Gameplay", if st.IsOverdrive then "Finish1000MOverdrive" else "Finish1000MJackpot")
 			end
 			st.IsNewDistanceRecord = DataManager.RecordRunDistance(player, GameConfig.TARGET_DISTANCE_M)
+			if st.IsOverdrive then
+				DataManager.RecordOverdriveMeters(player, GameConfig.TARGET_DISTANCE_M)
+			end
 			if not st.UsedRocketWarp then
 				st.IsNewSpeedrunRecord = DataManager.RecordFinishTime(player, finishElapsed)
 			end
@@ -4008,7 +4940,7 @@ return CartBuilderService
 					<string name="Name">DataManager</string>
 					<string name="ScriptGuid">{7ABED693-042B-58B4-BD3F-DA8AF409EF5C}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Quản lý DataStoreService an toàn (v2.3 Cross-Audited Hardened) cho Game 08:
+-- Quản lý DataStoreService an toàn (Hardened) cho Draw & Weld Cart Survival:
 -- Lưu Ốc Vít Vàng, Kỷ lục Mét, Vật liệu Khung xe, Giới hạn Khối vẽ, Bản vẽ xe tự chế gần nhất (SavedBlueprint - Tăng mạnh D1-D28 Retention!)
 -- & Biên lai ProcessReceipt Idempotent.
 
@@ -4022,7 +4954,8 @@ local DATASTORE_NAME = "DrawWeldCart_Data_v1"
 local GLOBAL_BEST_DATASTORE_NAME = "DrawWeldCart_GlobalBestM_v1"
 local GLOBAL_SPEEDRUN_DATASTORE_NAME = "DrawWeldCart_GlobalSpeedrun_v1"
 local MAX_SAVED_RECEIPTS = 50
-local BLUEPRINT_SLOT_COUNT = 3
+local BASE_BLUEPRINT_SLOT_COUNT = 3
+local BLUEPRINT_SLOT_COUNT = 4
 local MAX_STORED_BLUEPRINT_BLOCKS = 40
 local MAX_RAW_BLUEPRINT_INSPECT = 96
 local MIN_DATASTORE_FLUSH_INTERVAL = 6.0
@@ -4041,6 +4974,8 @@ local VALID_PAINT_THEMES: { [string]: boolean } = {
 	CyberCyan = true,
 	CrimsonRacer = true,
 	ObsidianNeon = true,
+	SolarGold = true,
+	PlasmaEmerald = true,
 }
 local VALID_DAILY_QUESTS: { [string]: boolean } = {
 	LaunchCarts3 = true,
@@ -4054,6 +4989,8 @@ local VALID_ACHIEVEMENTS: { [string]: boolean } = {
 	VeteranLauncher15 = true,
 	FullGarage3Slots = true,
 	FlameCollector2 = true,
+	OverdriveSurvivor = true,
+	PopularBuilder = true,
 }
 
 local function getCurrentUtcDayKey(): number
@@ -4095,9 +5032,12 @@ export type EngineerProfile = {
 	BestFinishTimeSec: number,
 	TotalLaunches: number,
 	TotalRingsCollected: number,
+	BestOverdriveMeters: number,
+	TotalLikesReceived: number,
 	HasIronFrame: boolean,
 	HasInkUpgrade: boolean,
 	HasTurboNitro: boolean,
+	HasExtraGarageSlot: boolean,
 	HasTitaniumVIP: boolean,
 	HasDoubleBolts: boolean,
 	HasMonsterWheels: boolean,
@@ -4149,9 +5089,12 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 		BestFinishTimeSec = 0,
 		TotalLaunches = 0,
 		TotalRingsCollected = 0,
+		BestOverdriveMeters = 0,
+		TotalLikesReceived = 0,
 		HasIronFrame = false,
 		HasInkUpgrade = false,
 		HasTurboNitro = false,
+		HasExtraGarageSlot = false,
 		HasTitaniumVIP = false,
 		HasDoubleBolts = false,
 		HasMonsterWheels = false,
@@ -4340,7 +5283,7 @@ local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
 			if c and r and t and c == c and r == r and t == t then
 				local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
 				local key = tostring(ci) .. "_" .. tostring(ri)
-				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 7 and not occupied[key] then
+				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
 					occupied[key] = true
 					table.insert(out, { ci, ri, ti })
 				end
@@ -4434,6 +5377,14 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					if savedRings and savedRings == savedRings and savedRings >= 0 and savedRings <= 1000000 then
 						prof.TotalRingsCollected = math.floor(savedRings)
 					end
+					local savedOdM = tonumber(saved.BestOverdriveMeters)
+					if savedOdM and savedOdM == savedOdM and savedOdM >= 0 and savedOdM <= 1000 then
+						prof.BestOverdriveMeters = math.floor(savedOdM)
+					end
+					local savedLikes = tonumber(saved.TotalLikesReceived)
+					if savedLikes and savedLikes == savedLikes and savedLikes >= 0 and savedLikes <= 1000000 then
+						prof.TotalLikesReceived = math.floor(savedLikes)
+					end
 					if saved.HasIronFrame == true then
 						prof.HasIronFrame = true
 					end
@@ -4442,6 +5393,9 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					end
 					if saved.HasTurboNitro == true then
 						prof.HasTurboNitro = true
+					end
+					if saved.HasExtraGarageSlot == true then
+						prof.HasExtraGarageSlot = true
 					end
 					if saved.HasTitaniumVIP == true then
 						prof.HasTitaniumVIP = true
@@ -4568,9 +5522,12 @@ function DataManager.SavePlayer(player: Player): boolean
 		BestFinishTimeSec = prof.BestFinishTimeSec,
 		TotalLaunches = prof.TotalLaunches,
 		TotalRingsCollected = math.min(1000000, math.max(0, math.floor(prof.TotalRingsCollected))),
+		BestOverdriveMeters = math.min(1000, math.max(0, math.floor(prof.BestOverdriveMeters))),
+		TotalLikesReceived = math.min(1000000, math.max(0, math.floor(prof.TotalLikesReceived))),
 		HasIronFrame = prof.HasIronFrame,
 		HasInkUpgrade = prof.HasInkUpgrade,
 		HasTurboNitro = prof.HasTurboNitro,
+		HasExtraGarageSlot = prof.HasExtraGarageSlot,
 		HasTitaniumVIP = prof.HasTitaniumVIP,
 		HasDoubleBolts = prof.HasDoubleBolts,
 		HasMonsterWheels = prof.HasMonsterWheels,
@@ -4651,9 +5608,18 @@ function DataManager.UpdateSavedBlueprint(player: Player, cleanCells: { { number
 	end
 end
 
+function DataManager.GetUnlockedSlotCount(player: Player): number
+	local prof = profiles[player]
+	if prof and (prof.HasExtraGarageSlot or prof.HasTitaniumVIP) then
+		return BLUEPRINT_SLOT_COUNT
+	end
+	return BASE_BLUEPRINT_SLOT_COUNT
+end
+
 function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: any): (boolean, { { number } }?)
 	local prof = profiles[player]
-	if not prof or slotIndex < 1 or slotIndex > BLUEPRINT_SLOT_COUNT or math.floor(slotIndex) ~= slotIndex then
+	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
+	if not prof or slotIndex < 1 or slotIndex > maxUnlocked or math.floor(slotIndex) ~= slotIndex then
 		return false, nil
 	end
 	local sanitized = sanitizeSavedBlueprintFromStore(rawCells)
@@ -4951,6 +5917,28 @@ function DataManager.IncrementTotalRings(player: Player): number
 	return prof.TotalRingsCollected
 end
 
+function DataManager.RecordOverdriveMeters(player: Player, meters: number): boolean
+	local prof = profiles[player]
+	if not prof or meters ~= meters or meters <= 0 or meters >= math.huge then
+		return false
+	end
+	local floored = math.min(1000, math.floor(meters))
+	if floored > prof.BestOverdriveMeters then
+		prof.BestOverdriveMeters = floored
+		return true
+	end
+	return false
+end
+
+function DataManager.AddLikeReceived(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 0
+	end
+	prof.TotalLikesReceived = math.min(1000000, math.floor(prof.TotalLikesReceived) + 1)
+	return prof.TotalLikesReceived
+end
+
 function DataManager.GetAchievementSnapshot(
 	player: Player
 ): { Progress: { [string]: number }, Ready: { [string]: boolean }, Claimed: { [string]: boolean } }
@@ -4995,6 +5983,12 @@ function DataManager.GetAchievementSnapshot(
 
 	progress.FlameCollector2 = math.min(2, ownedSkinsCount)
 	ready.FlameCollector2 = (ownedSkinsCount >= 2)
+
+	progress.OverdriveSurvivor = math.min(500, math.floor(prof.BestOverdriveMeters))
+	ready.OverdriveSurvivor = (prof.BestOverdriveMeters >= 500)
+
+	progress.PopularBuilder = math.min(3, math.floor(prof.TotalLikesReceived))
+	ready.PopularBuilder = (prof.TotalLikesReceived >= 3)
 
 	for achId in pairs(VALID_ACHIEVEMENTS) do
 		if prof.ClaimedAchievements[achId] == true then
@@ -5371,7 +6365,7 @@ return DataManager
 					<string name="Name">Main</string>
 					<string name="ScriptGuid">{47303F87-9BB0-5115-9D9B-9A6DDEECEF27}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Điểm khởi chạy trung tâm trên Server cho Game 08: Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần (v2.3 Cross-Audited)
+-- Điểm khởi chạy trung tâm trên Server cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5416,6 +6410,7 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 	local gliderWingCount = 0
 	local magnetCount = 0
 	local bumperCount = 0
+	local springCount = 0
 
 	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
 	for i = 1, inspectCap do
@@ -5472,6 +6467,12 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 							occupied[key] = true
 							table.insert(out, { col, row, cType })
 						end
+					elseif cType == GameConfig.CELL_TYPES.SpringBlock then
+						if springCount < GameConfig.MAX_SPRING_BLOCKS then
+							springCount += 1
+							occupied[key] = true
+							table.insert(out, { col, row, cType })
+						end
 					elseif cType == GameConfig.CELL_TYPES.Frame then
 						occupied[key] = true
 						table.insert(out, { col, row, cType })
@@ -5504,6 +6505,15 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 		return
 	end
 	if not DataManager.GetProfile(player) then
+		return
+	end
+	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
+	if slotIdx > maxUnlocked then
+		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			player,
+			string.format("Khe %d đang khóa! Mở NÂNG CẤP để mở rộng Gara Khe 4 (hoặc sở hữu VIP)!", slotIdx),
+			Color3.fromRGB(255, 195, 95)
+		)
 		return
 	end
 
@@ -5569,16 +6579,17 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 		return
 	end
 
-	-- Sắp xếp ưu tiên nghiêm ngặt (Ghế -> Bánh -> Nitro -> Giáp -> Cánh -> Nam Châm -> Khung)
+	-- Sắp xếp ưu tiên nghiêm ngặt (Ghế -> Bánh -> Nitro -> Giáp -> Lò Xo -> Cánh -> Nam Châm -> Khung)
 	-- đảm bảo người chơi F2P (18 khối) sao chép xe VIP (36 khối) KHÔNG BAO GIỜ bị rớt Ghế hoặc Bánh Xe!
 	local copyTypePriority: { [number]: number } = {
 		[GameConfig.CELL_TYPES.Seat] = 1,
 		[GameConfig.CELL_TYPES.Wheel] = 2,
 		[GameConfig.CELL_TYPES.Thruster] = 3,
 		[GameConfig.CELL_TYPES.BumperBlock] = 4,
-		[GameConfig.CELL_TYPES.GliderWing] = 5,
-		[GameConfig.CELL_TYPES.MagnetBlock] = 6,
-		[GameConfig.CELL_TYPES.Frame] = 7,
+		[GameConfig.CELL_TYPES.SpringBlock] = 5,
+		[GameConfig.CELL_TYPES.GliderWing] = 6,
+		[GameConfig.CELL_TYPES.MagnetBlock] = 7,
+		[GameConfig.CELL_TYPES.Frame] = 8,
 	}
 	local prioritized: { { number } } = {}
 	for _, cell in ipairs(bestBlueprint) do
@@ -5606,11 +6617,12 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 	RemotesInit.GetEvent("CopyRoomTopRequest"):FireClient(player, bestPlr.DisplayName, math.floor(bestMeters), shareCode)
 end)
 
-RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: any)
+RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: any, overdriveFlag: any)
 	if blueprintCells ~= nil and type(blueprintCells) ~= "table" then
 		return
 	end
-	if CartBuilderService.SpawnCartFromBlueprint(player, blueprintCells) then
+	local isOverdrive = (overdriveFlag == true)
+	if CartBuilderService.SpawnCartFromBlueprint(player, blueprintCells, isOverdrive) then
 		MonetizationService.SyncPerks(player, false)
 	end
 end)
@@ -5628,12 +6640,35 @@ RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: 
 		if CartBuilderService.RecallAndRewardPlayer(player, "Thu hồi về Xưởng:") then
 			MonetizationService.SyncPerks(player, false)
 		end
+	elseif cmd == "FlipCart" then
+		local ok, msg = CartBuilderService.FlipActiveCart(player)
+		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			player,
+			msg,
+			if ok then Color3.fromRGB(115, 240, 255) else Color3.fromRGB(255, 185, 95)
+		)
+	elseif cmd == "SpringJump" then
+		local ok, msg = CartBuilderService.TriggerSpringJump(player)
+		if not ok and #msg > 0 then
+			RemotesInit.GetEvent("GameBannerAlert"):FireClient(player, msg, Color3.fromRGB(255, 195, 95))
+		end
 	end
 end)
 
 -- 3. Quản lý vòng đời Kỹ sư vào / rời phòng
 local charAddedConns: { [Player]: RBXScriptConnection } = {}
 local lastProfileDigest: { [Player]: string } = {}
+local lastVoteChampClock: { [Player]: number } = {}
+local votedChampionUsers: { [Player]: { [number]: boolean } } = {}
+
+type SprintScoreEntry = {
+	Meters: number,
+	FinishSec: number,
+}
+local sprintPhase: string = "Idle"
+local sprintPhaseEndsAt = 0
+local sprintActiveStartedAt = 0
+local sprintScores: { [Player]: SprintScoreEntry } = {}
 
 local function onPlayerAdded(player: Player)
 	local prof = DataManager.LoadPlayer(player)
@@ -5661,7 +6696,7 @@ local function onPlayerAdded(player: Player)
 				RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 					player,
 					string.format(
-						"[%s] Mở Nâng Cấp nhập mã TURBO25 (+100 Ốc Vít), sơn khung xe & bám đuôi Hút Gió đua nhóm!",
+						"[%s] Mở Nâng Cấp nhập mã FRONT30 (+150 Vít), thử OVERDRIVE x1.6, Combo Bay & Cảnh Quan 5 Khu!",
 						GameConfig.UPDATE_VERSION_TITLE
 					),
 					Color3.fromRGB(130, 235, 255)
@@ -5692,6 +6727,9 @@ Players.PlayerRemoving:Connect(function(player)
 	lastSlotSaveClock[player] = nil
 	lastCopyTopClock[player] = nil
 	lastProfileDigest[player] = nil
+	lastVoteChampClock[player] = nil
+	votedChampionUsers[player] = nil
+	sprintScores[player] = nil
 	CartBuilderService.CleanupPlayer(player)
 	MonetizationService.CleanupPlayer(player)
 	AnalyticsTracker.CleanupPlayer(player)
@@ -5758,8 +6796,9 @@ local function refreshWorkshopLeaderboard()
 				local paintSpec = GameConfig.PAINT_THEMES[paintId]
 				local matCol = if paintSpec and not paintSpec.UseMaterialColor then paintSpec.Color else matSpec.Color
 				local bpCode = GameConfig.EncodeBlueprintCode(bp)
+				local likesVal = math.floor(prof.TotalLikesReceived)
 				local digest = string.format(
-					"%d:%s:%d:%.2f:%s:%s:%s:%s",
+					"%d:%s:%d:%.2f:%s:%s:%s:%d:%s",
 					item.Player.UserId,
 					item.Player.DisplayName,
 					math.floor(prof.BestMeters),
@@ -5767,6 +6806,7 @@ local function refreshWorkshopLeaderboard()
 					matKey,
 					paintId,
 					tostring(prof.HasMonsterWheels),
+					likesVal,
 					bpCode
 				)
 				champShowcase = {
@@ -5778,6 +6818,7 @@ local function refreshWorkshopLeaderboard()
 					MaterialEnum = matSpec.Material,
 					HasMonsterWheels = prof.HasMonsterWheels,
 					Blueprint = bp,
+					LikesCount = likesVal,
 					Digest = digest,
 				}
 				break
@@ -5786,6 +6827,97 @@ local function refreshWorkshopLeaderboard()
 	end
 	CanyonTrackBuilder.UpdateChampionShowcase(champShowcase)
 end
+
+-- Bình chọn 👍 cho Xe Quán Quân Phòng (Thưởng +15 Vít chủ xe & +5 Vít người bình chọn, 1 lần/chủ xe mỗi phiên!)
+RemotesInit.GetEvent("VoteChampionCartRequest").OnServerEvent:Connect(function(player: Player)
+	local now = os.clock()
+	if lastVoteChampClock[player] and (now - lastVoteChampClock[player]) < GameConfig.CHAMPION_VOTE.CooldownSec then
+		return
+	end
+	local voterProf = DataManager.GetProfile(player)
+	if not voterProf then
+		return
+	end
+	lastVoteChampClock[player] = now
+
+	local targetPlr: Player? = nil
+	local bestM = -1
+	local bestTime = math.huge
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local otherProf = DataManager.GetProfile(other)
+			if otherProf and (#otherProf.SavedBlueprint >= 3 or otherProf.BestMeters > 0) then
+				local candTime = if otherProf.BestFinishTimeSec > 0 then otherProf.BestFinishTimeSec else math.huge
+				if otherProf.BestMeters > bestM or (otherProf.BestMeters == bestM and candTime < bestTime) then
+					bestM = otherProf.BestMeters
+					bestTime = candTime
+					targetPlr = other
+				end
+			end
+		end
+	end
+
+	if not targetPlr then
+		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			player,
+			"Hiện chưa có Xe Quán Quân của người chơi khác trong phòng để bình chọn! Bấm 👥 mời bạn bè vào đua nhé!",
+			Color3.fromRGB(255, 205, 95)
+		)
+		return
+	end
+
+	local votedMap = votedChampionUsers[player]
+	if not votedMap then
+		votedMap = {}
+		votedChampionUsers[player] = votedMap
+	end
+	if votedMap[targetPlr.UserId] then
+		RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+			player,
+			string.format("Bạn đã tặng 👍 cho xe của %s trong phiên này rồi!", targetPlr.DisplayName),
+			Color3.fromRGB(130, 225, 255)
+		)
+		return
+	end
+	votedMap[targetPlr.UserId] = true
+
+	local newLikes = DataManager.AddLikeReceived(targetPlr)
+	local authorReward = DataManager.AddBolts(targetPlr, GameConfig.CHAMPION_VOTE.AuthorRewardBolts)
+	local voterReward = DataManager.AddBolts(player, GameConfig.CHAMPION_VOTE.VoterRewardBolts)
+	local targetProf = DataManager.GetProfile(targetPlr)
+	if authorReward > 0 and targetProf then
+		AnalyticsTracker.LogBoltsSource(targetPlr, authorReward, targetProf.GoldBolts, "Social", "ChampionVoteReceived")
+	end
+	if voterReward > 0 then
+		AnalyticsTracker.LogBoltsSource(player, voterReward, voterProf.GoldBolts, "Social", "ChampionVoteGiven")
+	end
+	DataManager.RequestSavePlayer(targetPlr)
+	DataManager.RequestSavePlayer(player)
+	MonetizationService.SyncPerks(targetPlr, false)
+	MonetizationService.SyncPerks(player, false)
+	refreshWorkshopLeaderboard()
+
+	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		player,
+		string.format("Đã tặng 👍 cho Xe Quán Quân của %s (♥%d)! Bạn nhận +%d Ốc Vít cảm ơn!", targetPlr.DisplayName, newLikes, voterReward),
+		Color3.fromRGB(115, 250, 175)
+	)
+	RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+		targetPlr,
+		string.format("%s vừa tặng 👍 cho Xe Quán Quân của bạn (♥%d)! Nhận +%d Ốc Vít Vàng!", player.DisplayName, newLikes, authorReward),
+		Color3.fromRGB(255, 220, 85)
+	)
+	if newLikes == 3 then
+		local popAch = GameConfig.ACHIEVEMENTS.PopularBuilder
+		if popAch then
+			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
+				targetPlr,
+				string.format("ĐẠT THÀNH TỰU [%s]! Mở Nâng Cấp nhận +%d Ốc Vít!", popAch.Title, popAch.RewardBolts),
+				Color3.fromRGB(255, 225, 75)
+			)
+		end
+	end
+end)
 
 task.spawn(function()
 	while true do
@@ -5898,6 +7030,98 @@ task.spawn(function()
 	end
 end)
 
+-- 4d. Sự Kiện Đua Nước Rút Phòng (Room Sprint: Đếm ngược 15s -> Đua 45s -> Trao +50 Ốc Vít Top 1!)
+task.spawn(function()
+	task.wait(GameConfig.ROOM_SPRINT.InitialDelaySec)
+	while true do
+		if #Players:GetPlayers() > 0 then
+			sprintPhase = "Countdown"
+			sprintPhaseEndsAt = os.clock() + GameConfig.ROOM_SPRINT.CountdownSec
+			table.clear(sprintScores)
+			RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+				string.format(
+					"ĐUA NƯỚC RÚT PHÒNG sau %ds! Chuẩn bị xe tại Xưởng để phóng cùng lúc, Hút Gió & giật +%d Ốc Vít!",
+					GameConfig.ROOM_SPRINT.CountdownSec,
+					GameConfig.ROOM_SPRINT.WinnerRewardBolts
+				),
+				Color3.fromRGB(185, 255, 95)
+			)
+			task.wait(GameConfig.ROOM_SPRINT.CountdownSec)
+
+			if #Players:GetPlayers() > 0 then
+				sprintPhase = "Active"
+				sprintActiveStartedAt = os.clock()
+				sprintPhaseEndsAt = sprintActiveStartedAt + GameConfig.ROOM_SPRINT.DurationSec
+				table.clear(sprintScores)
+				RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+					string.format(
+						"XUẤT PHÁT ĐUA NƯỚC RÚT (%ds)! Phóng xe ngay — Top 1 (>=%dM) nhận +%d Ốc Vít Vàng!",
+						GameConfig.ROOM_SPRINT.DurationSec,
+						GameConfig.ROOM_SPRINT.MinQualifyMeters,
+						GameConfig.ROOM_SPRINT.WinnerRewardBolts
+					),
+					Color3.fromRGB(105, 255, 190)
+				)
+				task.wait(GameConfig.ROOM_SPRINT.DurationSec)
+
+				local winner: Player? = nil
+				local bestSprintM = -1
+				local bestSprintTime = math.huge
+				for plr, sc in pairs(sprintScores) do
+					if plr.Parent == Players and sc.Meters >= GameConfig.ROOM_SPRINT.MinQualifyMeters then
+						local isBetter = (sc.Meters > bestSprintM)
+							or (sc.Meters == bestSprintM and sc.FinishSec < bestSprintTime)
+						if isBetter then
+							bestSprintM = sc.Meters
+							bestSprintTime = sc.FinishSec
+							winner = plr
+						end
+					end
+				end
+
+				if winner and winner.Parent == Players then
+					local awarded = DataManager.AddBolts(winner, GameConfig.ROOM_SPRINT.WinnerRewardBolts)
+					local wProf = DataManager.GetProfile(winner)
+					if awarded > 0 and wProf then
+						AnalyticsTracker.LogBoltsSource(winner, awarded, wProf.GoldBolts, "Gameplay", "RoomSprintWinner")
+					end
+					DataManager.RequestSavePlayer(winner)
+					MonetizationService.SyncPerks(winner, false)
+					local timeStr = if bestSprintTime < 9999 then string.format(" (%.1fs)", bestSprintTime) else ""
+					RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+						string.format(
+							"QUÁN QUÂN ĐUA NƯỚC RÚT: %s đạt %dM%s và giật +%d Ốc Vít Vàng!",
+							winner.DisplayName,
+							math.floor(bestSprintM),
+							timeStr,
+							awarded
+						),
+						Color3.fromRGB(255, 225, 75)
+					)
+				elseif #Players:GetPlayers() > 0 then
+					RemotesInit.GetEvent("GameBannerAlert"):FireAllClients(
+						string.format(
+							"Chặng Đua Nước Rút kết thúc! Chưa kỹ sư nào chạm mốc %dM — chuẩn bị cho chặng tiếp theo!",
+							GameConfig.ROOM_SPRINT.MinQualifyMeters
+						),
+						Color3.fromRGB(185, 220, 255)
+					)
+				end
+			end
+
+			sprintPhase = "Idle"
+			sprintPhaseEndsAt = 0
+			table.clear(sprintScores)
+		end
+
+		local restSec = math.max(
+			15,
+			GameConfig.ROOM_SPRINT.IntervalSec - GameConfig.ROOM_SPRINT.CountdownSec - GameConfig.ROOM_SPRINT.DurationSec
+		)
+		task.wait(restSec)
+	end
+end)
+
 -- 5. Vòng lặp vật lý xe & Đồng bộ đồng hồ Telemetry cá nhân 5Hz
 local telemetryAcc = 0
 
@@ -5907,9 +7131,46 @@ RunService.Heartbeat:Connect(function(dt: number)
 	telemetryAcc += dt
 	if telemetryAcc >= 0.2 then
 		telemetryAcc = 0
+		local nowTick = os.clock()
 		local liveEvId, liveEvSec = CartBuilderService.GetActiveTrackEventInfo()
 		local liveEvSpec = if liveEvId then GameConfig.LIVE_TRACK_EVENTS[liveEvId] else nil
 		local liveEvTitle = if liveEvSpec then liveEvSpec.Title else nil
+
+		local sprintSec = if sprintPhase ~= "Idle" then math.max(0, math.ceil(sprintPhaseEndsAt - nowTick)) else 0
+		local sprintLeaderName: string? = nil
+		local sprintLeaderM = 0
+		if sprintPhase == "Active" then
+			for _, pCheck in ipairs(Players:GetPlayers()) do
+				local stCheck = CartBuilderService.GetActiveCart(pCheck)
+				if stCheck and stCheck.Seat.Parent and not stCheck.UsedRocketWarp and stCheck.LaunchClock >= (sprintActiveStartedAt - 3.0) then
+					local curM = math.floor(stCheck.MaxMetersThisRun)
+					local curFin = stCheck.FinishElapsedSec or math.huge
+					local prevSc = sprintScores[pCheck]
+					if not prevSc then
+						sprintScores[pCheck] = { Meters = curM, FinishSec = curFin }
+					else
+						if curM > prevSc.Meters then
+							prevSc.Meters = curM
+						end
+						if curFin < prevSc.FinishSec then
+							prevSc.FinishSec = curFin
+						end
+					end
+				end
+			end
+			local leadFinish = math.huge
+			for plrSc, sc in pairs(sprintScores) do
+				if plrSc.Parent == Players and sc.Meters > 0 then
+					local better = (sc.Meters > sprintLeaderM)
+						or (sc.Meters == sprintLeaderM and sc.FinishSec < leadFinish)
+					if better then
+						sprintLeaderM = sc.Meters
+						leadFinish = sc.FinishSec
+						sprintLeaderName = plrSc.DisplayName
+					end
+				end
+			end
+		end
 
 		for _, plr in ipairs(Players:GetPlayers()) do
 			local prof = DataManager.GetProfile(plr)
@@ -5928,12 +7189,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 				end
 			end
 			local digest = string.format(
-				"%d:%d:%d:%.2f:%d:%d:%d:%d:%d:%d:%d:%s:%d:%d:%d:%s:%s:%s",
+				"%d:%d:%d:%.2f:%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%d:%d:%d:%s:%s:%s",
 				if prof then math.floor(prof.GoldBolts) else 0,
 				if prof then math.floor(prof.TotalLaunches) else 0,
 				if prof then math.floor(prof.BestMeters) else 0,
 				if prof then prof.BestFinishTimeSec else 0,
 				if prof then math.floor(prof.TotalRingsCollected) else 0,
+				if prof then math.floor(prof.BestOverdriveMeters) else 0,
+				if prof then math.floor(prof.TotalLikesReceived) else 0,
 				achReadyMask,
 				achClaimedMask,
 				if prof then math.floor(prof.LastLoginClaimDayKey) else 0,
@@ -5971,7 +7234,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 					end
 				end
 
-				local elapsedSec = st.FinishElapsedSec or math.max(0, os.clock() - st.LaunchClock)
+				local springsIntact = 0
+				for _, spr in ipairs(st.SpringParts) do
+					if spr.Parent == st.Model and spr:GetAttribute("IsBreakableBlock") == true then
+						springsIntact += 1
+					end
+				end
+				local springReady = (springsIntact > 0) and ((nowTick - st.LastSpringJumpClock) >= GameConfig.VEHICLE.SpringJumpCooldownSec)
+
+				local elapsedSec = st.FinishElapsedSec or math.max(0, nowTick - st.LaunchClock)
 				RemotesInit.GetEvent("CartTelemetryUpdate"):FireClient(plr, {
 					HasActiveCart = true,
 					Meters = meters,
@@ -5979,12 +7250,20 @@ RunService.Heartbeat:Connect(function(dt: number)
 					Speed = math.floor(st.Seat.AssemblyLinearVelocity.Magnitude),
 					NitroPct = math.floor(st.NitroFuel),
 					BlocksIntact = intact,
+					SpringsIntact = springsIntact,
+					SpringReady = springReady,
 					ElapsedSec = math.floor(elapsedSec * 10) / 10,
 					IsDrafting = st.IsDrafting,
+					IsOverdrive = st.IsOverdrive,
+					AirCombo = st.AirComboCount,
 					BiomeTitle = biomeName,
 					ActiveEventId = liveEvId,
 					ActiveEventTitle = liveEvTitle,
 					ActiveEventSec = liveEvSec,
+					SprintPhase = sprintPhase,
+					SprintSec = sprintSec,
+					SprintLeaderName = sprintLeaderName,
+					SprintLeaderM = sprintLeaderM,
 				})
 			else
 				RemotesInit.GetEvent("CartTelemetryUpdate"):FireClient(plr, {
@@ -5994,12 +7273,20 @@ RunService.Heartbeat:Connect(function(dt: number)
 					Speed = 0,
 					NitroPct = 100,
 					BlocksIntact = 0,
+					SpringsIntact = 0,
+					SpringReady = false,
 					ElapsedSec = 0,
 					IsDrafting = false,
+					IsOverdrive = false,
+					AirCombo = 0,
 					BiomeTitle = "Xưởng Đóng Xe Đỉnh Đồi - Mở Bảng Vẽ [B] để chế tạo!",
 					ActiveEventId = liveEvId,
 					ActiveEventTitle = liveEvTitle,
 					ActiveEventSec = liveEvSec,
+					SprintPhase = sprintPhase,
+					SprintSec = sprintSec,
+					SprintLeaderName = sprintLeaderName,
+					SprintLeaderM = sprintLeaderM,
 				})
 			end
 		end
@@ -6015,7 +7302,7 @@ print(string.format("[DrawWeldCartSurvival - %s] Khoi tao thanh cong! Xuong ve x
 					<string name="Name">MonetizationService</string>
 					<string name="ScriptGuid">{EC2F228D-61E5-5C1C-A3EA-5F0D1C1B8D4A}</string>
 					<ProtectedString name="Source"><![CDATA[--!strict
--- Xử lý Cửa hàng Nâng cấp Kỹ sư bằng Ốc Vít Vàng + Thanh toán Robux an toàn cho Game 08 (v2.3 Cross-Audited):
+-- Xử lý Cửa hàng Nâng cấp Kỹ sư bằng Ốc Vít Vàng + Thanh toán Robux an toàn cho Draw & Weld Cart Survival:
 -- 1. Cooldown chống spam 0.35s mỗi người chơi.
 -- 2. Đồng bộ trực tiếp số dư Ốc Vít Vàng & Bản vẽ đã lưu (SavedBlueprint) về Client khi vào game.
 -- 3. Chặn mua nhầm Tên Lửa Đẩy Vọt khi chưa xuất xưởng hoặc khi đã sát vạch đích 1,000M.
@@ -6086,6 +7373,10 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		HasDoubleBolts = prof.HasDoubleBolts,
 		HasMonsterWheels = prof.HasMonsterWheels,
 		HasTurbo = prof.HasTurboNitro,
+		HasExtraGarage = prof.HasExtraGarageSlot or prof.HasTitaniumVIP,
+		UnlockedSlots = DataManager.GetUnlockedSlotCount(player),
+		BestOverdriveMeters = math.floor(prof.BestOverdriveMeters),
+		TotalLikesReceived = math.floor(prof.TotalLikesReceived),
 		SavedBlueprint = if includeSavedBlueprint and #prof.SavedBlueprint >= 3 then prof.SavedBlueprint else nil,
 		BlueprintSlots = DataManager.GetBlueprintSlotsCopy(player),
 		OwnedFlameSkins = DataManager.GetOwnedFlameSkinsCopy(player),
@@ -6224,6 +7515,7 @@ function MonetizationService.Init()
 		if (upgId == "IronFrameUpgrade" and (prof.HasIronFrame or prof.HasTitaniumVIP))
 			or (upgId == "InkQuotaUpgrade" and (prof.HasInkUpgrade or prof.HasTitaniumVIP))
 			or (upgId == "TurboNitroUpgrade" and prof.HasTurboNitro)
+			or (upgId == "ExtraGarageSlotUpgrade" and (prof.HasExtraGarageSlot or prof.HasTitaniumVIP))
 		then
 			RemotesInit.GetEvent("GameBannerAlert"):FireClient(
 				player,
@@ -6248,6 +7540,8 @@ function MonetizationService.Init()
 			prof.HasInkUpgrade = true
 		elseif upgId == "TurboNitroUpgrade" then
 			prof.HasTurboNitro = true
+		elseif upgId == "ExtraGarageSlotUpgrade" then
+			prof.HasExtraGarageSlot = true
 		end
 
 		AnalyticsTracker.LogBoltsSink(player, spec.CostBolts, prof.GoldBolts, "Shop", upgId)
@@ -6701,7 +7995,9 @@ return MonetizationService
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -6751,8 +8047,19 @@ local function addCorner(obj: GuiObject, r: number)
 	c.Parent = obj
 end
 
--- Hệ thống Âm Thanh Phản Hồi UI/Xưởng qua SoundService:PlayLocalSound (phát chồng mượt khi vuốt vẽ, 0 rác Instance!)
+local function addGlossGradient(obj: GuiObject, topCol: Color3, botCol: Color3): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(topCol, botCol)
+	g.Parent = obj
+	return g
+end
+
+-- Hệ thống Âm Thanh Phản Hồi UI/Xưởng, Nhạc Nền Động & Tắt Tiếng Toàn Cục qua SoundService:PlayLocalSound!
 local uiSfxMuted = false
+local musicMuted = false
+localPlayer:SetAttribute("AudioMuted", false)
+localPlayer:SetAttribute("MusicMuted", false)
 local lastSfxClock: { [string]: number } = {}
 local uiSfxMap: { [string]: Sound } = {}
 local uiSfxDefaultSpeed: { [string]: number } = {}
@@ -6894,12 +8201,13 @@ end
 local progressFill = Instance.new("Frame")
 progressFill.Name = "ProgressFill"
 progressFill.Size = UDim2.fromScale(0, 1)
-progressFill.BackgroundColor3 = Color3.fromRGB(255, 220, 75)
-progressFill.BackgroundTransparency = 0.2
+progressFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+progressFill.BackgroundTransparency = 0.14
 progressFill.BorderSizePixel = 0
 progressFill.ZIndex = 2
 progressFill.Parent = progressTrack
 addCorner(progressFill, 4)
+addGlossGradient(progressFill, Color3.fromRGB(255, 240, 115), Color3.fromRGB(255, 165, 45))
 
 local cartDot = Instance.new("Frame")
 cartDot.Name = "CartProgressDot"
@@ -6934,11 +8242,12 @@ bannerLbl.Font = Enum.Font.GothamBold
 bannerLbl.TextSize = 13
 bannerLbl.TextWrapped = true
 bannerLbl.TextColor3 = Color3.fromRGB(255, 230, 125)
-bannerLbl.Text = string.format("[%s] Nhập mã TURBO25 (+100 Vít), bay xuyên Cổng Bay Khu 4 & đua Bóng Ma Kỷ Lục!", GameConfig.UPDATE_VERSION_TITLE)
+bannerLbl.Text = string.format("[%s] Nhập mã FRONT30 (+150 Vít), bật OVERDRIVE x1.6 & đua Cảnh Quan 5 Khu!", GameConfig.UPDATE_VERSION_TITLE)
 bannerLbl.ZIndex = 25
 bannerLbl.Parent = gui
 addCorner(bannerLbl, 8)
 
+local bannerSlideTweenInfo = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local alertSeq = 0
 local function showBanner(msg: string, col: Color3?)
 	alertSeq += 1
@@ -6946,6 +8255,8 @@ local function showBanner(msg: string, col: Color3?)
 	bannerLbl.Visible = true
 	bannerLbl.Text = msg
 	bannerLbl.TextColor3 = col or Color3.fromRGB(255, 230, 125)
+	bannerLbl.Position = UDim2.new(0.5, 0, 0, 72)
+	TweenService:Create(bannerLbl, bannerSlideTweenInfo, { Position = UDim2.new(0.5, 0, 0, 86) }):Play()
 	task.delay(5.5, function()
 		if alertSeq == cur then
 			bannerLbl.Visible = false
@@ -6958,7 +8269,7 @@ local summaryCard = Instance.new("Frame")
 summaryCard.Name = "RunSummaryCard"
 summaryCard.AnchorPoint = Vector2.new(0, 0)
 summaryCard.Position = UDim2.new(0, 10, 0, 92)
-summaryCard.Size = UDim2.fromOffset(210, 152)
+summaryCard.Size = UDim2.fromOffset(210, 182)
 summaryCard.BackgroundColor3 = Color3.fromRGB(16, 22, 32)
 summaryCard.BackgroundTransparency = 0.08
 summaryCard.Visible = false
@@ -7027,6 +8338,45 @@ for idx = 1, 5 do
 	summaryLines[idx] = line
 end
 
+local lastInvitePromptClock = 0
+local function promptInviteFriends()
+	local now = os.clock()
+	if (now - lastInvitePromptClock) < 1.5 then
+		return
+	end
+	lastInvitePromptClock = now
+	playUiSfx("Click", 2.05)
+	task.spawn(function()
+		local okCan, canInvite = pcall(function()
+			return SocialService:CanSendGameInviteAsync(localPlayer)
+		end)
+		if okCan and canInvite then
+			local okPrompt = pcall(function()
+				SocialService:PromptGameInvite(localPlayer)
+			end)
+			if not okPrompt then
+				showBanner("Không thể mở bảng mời bạn bè lúc này!", Color3.fromRGB(255, 185, 95))
+			end
+		else
+			showBanner("Tính năng Mời Bạn Bè khả dụng khi chơi trực tuyến trên Roblox!", Color3.fromRGB(130, 220, 255))
+		end
+	end)
+end
+
+local inviteSummaryBtn = Instance.new("TextButton")
+inviteSummaryBtn.Name = "InviteFriendsSummaryButton"
+inviteSummaryBtn.Position = UDim2.fromOffset(10, 150)
+inviteSummaryBtn.Size = UDim2.new(1, -20, 0, 24)
+inviteSummaryBtn.BackgroundColor3 = Color3.fromRGB(40, 145, 110)
+inviteSummaryBtn.Font = Enum.Font.GothamBold
+inviteSummaryBtn.TextSize = 11
+inviteSummaryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+inviteSummaryBtn.Text = "👥 MỜI BẠN CÙNG ĐUA HÚT GIÓ"
+inviteSummaryBtn.ZIndex = 19
+inviteSummaryBtn.Parent = summaryCard
+addCorner(inviteSummaryBtn, 6)
+inviteSummaryBtn.Activated:Connect(promptInviteFriends)
+
 local summarySeq = 0
 local function showRunSummary(data: { [string]: any })
 	summarySeq += 1
@@ -7043,15 +8393,21 @@ local function showRunSummary(data: { [string]: any })
 	local bestTime = tonumber(data.BestFinishTimeSec) or 0
 	local isNewSpeedrun = (data.IsNewSpeedrunRecord == true)
 	local usedWarp = (data.UsedRocketWarp == true)
+	local isOverdrive = (data.IsOverdrive == true)
+	local maxAirCombo = math.floor(tonumber(data.MaxAirCombo) or 0)
 
 	if finished then
-		summaryHeader.Text = "CHINH PHỤC 1,000M!"
-		summaryHeader.TextColor3 = Color3.fromRGB(95, 250, 155)
-		summaryStroke.Color = Color3.fromRGB(85, 245, 145)
+		summaryHeader.Text = if isOverdrive then "OVERDRIVE 1,000M!!" else "CHINH PHỤC 1,000M!"
+		summaryHeader.TextColor3 = if isOverdrive then Color3.fromRGB(255, 130, 75) else Color3.fromRGB(95, 250, 155)
+		summaryStroke.Color = if isOverdrive then Color3.fromRGB(255, 95, 55) else Color3.fromRGB(85, 245, 145)
 	elseif isNewRec then
-		summaryHeader.Text = "KỶ LỤC CÁ NHÂN MỚI!"
+		summaryHeader.Text = if isOverdrive then "KỶ LỤC OVERDRIVE!" else "KỶ LỤC CÁ NHÂN MỚI!"
 		summaryHeader.TextColor3 = Color3.fromRGB(255, 225, 75)
 		summaryStroke.Color = Color3.fromRGB(255, 215, 65)
+	elseif isOverdrive then
+		summaryHeader.Text = "TỔNG KẾT OVERDRIVE x1.6"
+		summaryHeader.TextColor3 = Color3.fromRGB(255, 145, 85)
+		summaryStroke.Color = Color3.fromRGB(255, 105, 60)
 	else
 		summaryHeader.Text = "TỔNG KẾT CHUYẾN ĐI"
 		summaryHeader.TextColor3 = Color3.fromRGB(130, 225, 255)
@@ -7069,10 +8425,11 @@ local function showRunSummary(data: { [string]: any })
 	summaryLines[2].Text = string.format("Thời gian: %.2fs%s", elapsed, timeSuffix)
 	summaryLines[2].TextColor3 = if isNewSpeedrun then Color3.fromRGB(115, 255, 175) else Color3.fromRGB(185, 225, 250)
 
+	local comboStr = if maxAirCombo >= 2 then string.format(" (Combo x%d)", maxAirCombo) else ""
 	if initBlocks > 0 then
-		summaryLines[3].Text = string.format("Vòng: %d  |  Khối còn: %d/%d", rings, intact, initBlocks)
+		summaryLines[3].Text = string.format("Vòng: %d%s | Khối: %d/%d", rings, comboStr, intact, initBlocks)
 	else
-		summaryLines[3].Text = string.format("Vòng: %d  |  Xe Siêu Nhẹ (0 Giáp)", rings)
+		summaryLines[3].Text = string.format("Vòng: %d%s | Siêu Nhẹ", rings, comboStr)
 	end
 	summaryLines[3].TextColor3 = Color3.fromRGB(190, 220, 245)
 
@@ -7089,7 +8446,11 @@ local function showRunSummary(data: { [string]: any })
 	if finished or isNewRec or isNewSpeedrun then
 		playUiSfx("Reward", 1.38)
 	end
+	summaryCard.Position = UDim2.new(0, -220, 0, 92)
 	summaryCard.Visible = true
+	TweenService:Create(summaryCard, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0, 10, 0, 92),
+	}):Play()
 	task.delay(7.5, function()
 		if summarySeq == cur then
 			summaryCard.Visible = false
@@ -7114,8 +8475,8 @@ boardStroke.Thickness = 1.8
 boardStroke.Parent = drawBoard
 
 local boardTitle = Instance.new("TextLabel")
-boardTitle.Position = UDim2.fromOffset(14, 3)
-boardTitle.Size = UDim2.new(1, -140, 0, 24)
+boardTitle.Position = UDim2.fromOffset(12, 3)
+boardTitle.Size = UDim2.new(1, -188, 0, 24)
 boardTitle.BackgroundTransparency = 1
 boardTitle.Font = Enum.Font.GothamBold
 boardTitle.TextScaled = true
@@ -7179,10 +8540,10 @@ end)
 local guideLines = {
 	"• HƯỚNG XE: Cột TRÁI = Đầu xe, Cột PHẢI = Đuôi xe (bấm ⇄ để lật nhanh, ◀▶▲▼ để dịch khung).",
 	"• LINH KIỆN CHÍNH: ■ Khung (giáp) | GHẾ (lái) | ● Bánh (tối đa 6) | 🔥 Nitro (bay vực, tối đa 4).",
-	"• KHỐI ĐẶC BIỆT: ▲ Cánh (giảm rơi, max 4) | Ω Nam Châm (hút Vòng xa + thêm Vít, max 2) | ◆ Giáp (2.2x máu, giảm 55% sát thương, max 4)!",
+	"• KHỐI ĐẶC BIỆT: ▲ Cánh (max 4) | Ω Nam Châm (max 2) | ◆ Giáp (max 4, -55% dmg) | ⬆ Lò Xo Nhảy (max 2, bật [E]/R1 né đá & vực)!",
 	"• ĐƯỜNG TẮT & CỔNG BAY: Rẽ PHẢI ở 400M leo Cầu Băng (+80 Vít); phi Dốc Giữa ở 600M xuyên 2 Cổng Bay (+35% Nitro & +40 Vít)!",
-	"• ĐUA NHÓM & BÓNG MA: Bám đuôi xe khác kích Hút Gió; phá đảo 1000M mở khóa Bóng Ma Kỷ Lục; đổi Sơn Xe & Top Xe trong Xưởng!",
-	"• PHÍM TẮT PC: [B] Bảng Vẽ | [F] Giữ Nitro | [R] Về Xưởng | [Ctrl+Z] Hoàn Tác | W/A/S/D Lái Xe.",
+	"• ĐUA PHÒNG & OVERDRIVE: Bật 🔥 OD x1.6 (sát thương x1.65, thưởng x1.6 Vít!), ăn vòng liên tiếp kích Combo x4 & tặng 👍 Xe Top (+Vít)!",
+	"• PHÍM TẮT PC & TAY CẦM: [B]/D-Pad Lên Bảng Vẽ | [F]/X Nitro | [E]/R1 Lò Xo | [G]/L1 Lật Xe | [R]/Y Về Xưởng | 🎵 Nhạc | 🔊 Âm.",
 }
 for idx, tipText in ipairs(guideLines) do
 	local tl = Instance.new("TextLabel")
@@ -7200,15 +8561,29 @@ for idx, tipText in ipairs(guideLines) do
 	addCorner(tl, 7)
 end
 
+local inviteHeaderBtn = Instance.new("TextButton")
+inviteHeaderBtn.Name = "InviteFriendsHeaderButton"
+inviteHeaderBtn.AnchorPoint = Vector2.new(1, 0)
+inviteHeaderBtn.Position = UDim2.new(1, -148, 0, 4)
+inviteHeaderBtn.Size = UDim2.fromOffset(24, 22)
+inviteHeaderBtn.BackgroundColor3 = Color3.fromRGB(38, 138, 102)
+inviteHeaderBtn.Font = Enum.Font.GothamBold
+inviteHeaderBtn.TextSize = 11
+inviteHeaderBtn.TextColor3 = Color3.fromRGB(240, 255, 248)
+inviteHeaderBtn.Text = "👥"
+inviteHeaderBtn.Parent = drawBoard
+addCorner(inviteHeaderBtn, 6)
+inviteHeaderBtn.Activated:Connect(promptInviteFriends)
+
 local ghostHidden = false
 local toggleGhostBtn = Instance.new("TextButton")
 toggleGhostBtn.Name = "ToggleGhostButton"
 toggleGhostBtn.AnchorPoint = Vector2.new(1, 0)
-toggleGhostBtn.Position = UDim2.new(1, -98, 0, 4)
-toggleGhostBtn.Size = UDim2.fromOffset(26, 22)
+toggleGhostBtn.Position = UDim2.new(1, -120, 0, 4)
+toggleGhostBtn.Size = UDim2.fromOffset(24, 22)
 toggleGhostBtn.BackgroundColor3 = Color3.fromRGB(48, 128, 148)
 toggleGhostBtn.Font = Enum.Font.GothamBold
-toggleGhostBtn.TextSize = 12
+toggleGhostBtn.TextSize = 11
 toggleGhostBtn.TextColor3 = Color3.fromRGB(235, 250, 255)
 toggleGhostBtn.Text = "👻"
 toggleGhostBtn.Parent = drawBoard
@@ -7228,8 +8603,8 @@ end)
 local guideToggleBtn = Instance.new("TextButton")
 guideToggleBtn.Name = "ToggleQuickTipsButton"
 guideToggleBtn.AnchorPoint = Vector2.new(1, 0)
-guideToggleBtn.Position = UDim2.new(1, -70, 0, 4)
-guideToggleBtn.Size = UDim2.fromOffset(24, 22)
+guideToggleBtn.Position = UDim2.new(1, -94, 0, 4)
+guideToggleBtn.Size = UDim2.fromOffset(22, 22)
 guideToggleBtn.BackgroundColor3 = Color3.fromRGB(48, 118, 178)
 guideToggleBtn.Font = Enum.Font.GothamBlack
 guideToggleBtn.TextSize = 12
@@ -7242,20 +8617,45 @@ guideToggleBtn.Activated:Connect(function()
 	guideModal.Visible = not guideModal.Visible
 end)
 
+local toggleMusicBtn = Instance.new("TextButton")
+toggleMusicBtn.Name = "ToggleBgmButton"
+toggleMusicBtn.AnchorPoint = Vector2.new(1, 0)
+toggleMusicBtn.Position = UDim2.new(1, -66, 0, 4)
+toggleMusicBtn.Size = UDim2.fromOffset(24, 22)
+toggleMusicBtn.BackgroundColor3 = Color3.fromRGB(58, 92, 142)
+toggleMusicBtn.Font = Enum.Font.GothamBold
+toggleMusicBtn.TextSize = 11
+toggleMusicBtn.TextColor3 = Color3.fromRGB(235, 248, 255)
+toggleMusicBtn.Text = "🎵"
+toggleMusicBtn.Parent = drawBoard
+addCorner(toggleMusicBtn, 6)
+toggleMusicBtn.Activated:Connect(function()
+	musicMuted = not musicMuted
+	localPlayer:SetAttribute("MusicMuted", musicMuted)
+	toggleMusicBtn.BackgroundColor3 = if musicMuted then Color3.fromRGB(84, 62, 68) else Color3.fromRGB(58, 92, 142)
+	toggleMusicBtn.TextTransparency = if musicMuted then 0.45 else 0
+	playUiSfx("Click", if musicMuted then 1.8 else 2.25)
+	showBanner(
+		if musicMuted then "Đã TẮT Nhạc Nền Động (vẫn giữ nguyên âm thanh động cơ & UI)!" else "Đã BẬT Nhạc Nền Động!",
+		Color3.fromRGB(130, 235, 255)
+	)
+end)
+
 local muteSfxBtn = Instance.new("TextButton")
 muteSfxBtn.Name = "ToggleUiSfxButton"
 muteSfxBtn.AnchorPoint = Vector2.new(1, 0)
-muteSfxBtn.Position = UDim2.new(1, -40, 0, 4)
-muteSfxBtn.Size = UDim2.fromOffset(26, 22)
+muteSfxBtn.Position = UDim2.new(1, -38, 0, 4)
+muteSfxBtn.Size = UDim2.fromOffset(24, 22)
 muteSfxBtn.BackgroundColor3 = Color3.fromRGB(45, 72, 108)
 muteSfxBtn.Font = Enum.Font.GothamBold
-muteSfxBtn.TextSize = 12
+muteSfxBtn.TextSize = 11
 muteSfxBtn.TextColor3 = Color3.fromRGB(230, 245, 255)
 muteSfxBtn.Text = "🔊"
 muteSfxBtn.Parent = drawBoard
 addCorner(muteSfxBtn, 6)
 muteSfxBtn.Activated:Connect(function()
 	uiSfxMuted = not uiSfxMuted
+	localPlayer:SetAttribute("AudioMuted", uiSfxMuted)
 	muteSfxBtn.Text = if uiSfxMuted then "🔇" else "🔊"
 	muteSfxBtn.BackgroundColor3 = if uiSfxMuted then Color3.fromRGB(95, 55, 58) else Color3.fromRGB(45, 72, 108)
 	if not uiSfxMuted then
@@ -7266,7 +8666,7 @@ end)
 local closeBoardBtn = Instance.new("TextButton")
 closeBoardBtn.AnchorPoint = Vector2.new(1, 0)
 closeBoardBtn.Position = UDim2.new(1, -8, 0, 4)
-closeBoardBtn.Size = UDim2.fromOffset(28, 22)
+closeBoardBtn.Size = UDim2.fromOffset(26, 22)
 closeBoardBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 55)
 closeBoardBtn.Font = Enum.Font.GothamBold
 closeBoardBtn.TextSize = 13
@@ -7509,6 +8909,8 @@ local function refreshBlueprintHologram()
 					makeHoloPart("HoloMagnet", Vector3.new(width * 0.72, cellS * 0.92, cellS * 0.92), CFrame.new(wPos), Color3.fromRGB(220, 85, 245), nil, 0.32)
 				elseif val == GameConfig.CELL_TYPES.BumperBlock then
 					makeHoloPart("HoloBumper", Vector3.new(width, cellS * 1.04, cellS * 1.06), CFrame.new(wPos), Color3.fromRGB(245, 155, 55), nil, 0.34)
+				elseif val == GameConfig.CELL_TYPES.SpringBlock then
+					makeHoloPart("HoloSpring", Vector3.new(width * 0.72, cellS * 0.94, cellS * 0.94), CFrame.new(wPos), Color3.fromRGB(165, 245, 75), nil, 0.32)
 				elseif val == GameConfig.CELL_TYPES.GliderWing then
 					local wingSpan = 4.2
 					for _, side in ipairs({ -1, 1 }) do
@@ -7603,6 +9005,7 @@ local function refreshGridVisuals()
 	local wingCnt = 0
 	local magCnt = 0
 	local bmpCnt = 0
+	local sprCnt = 0
 	local minWheelRow = GameConfig.GRID_ROWS + 1
 	local minSolidRow = GameConfig.GRID_ROWS + 1
 	local minWheelCol = GameConfig.GRID_COLS + 1
@@ -7672,6 +9075,12 @@ local function refreshGridVisuals()
 				totalWeight += 1.4
 				btn.BackgroundColor3 = Color3.fromRGB(225, 135, 45)
 				btn.Text = "◆"
+			elseif val == GameConfig.CELL_TYPES.SpringBlock then
+				sprCnt += 1
+				weightedColSum += c * 1.1
+				totalWeight += 1.1
+				btn.BackgroundColor3 = Color3.fromRGB(145, 225, 65)
+				btn.Text = "⬆"
 			end
 		end
 	end
@@ -7696,7 +9105,7 @@ local function refreshGridVisuals()
 	end
 	if #warnLabel > 0 then
 		boardTitle.Text = string.format(
-			"⚠ %s | Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d",
+			"⚠ %s | Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d ⬆%d",
 			warnLabel,
 			used,
 			maxBlockQuota,
@@ -7704,19 +9113,21 @@ local function refreshGridVisuals()
 			nitroCnt,
 			wingCnt,
 			magCnt,
-			bmpCnt
+			bmpCnt,
+			sprCnt
 		)
 		boardTitle.TextColor3 = Color3.fromRGB(255, 195, 95)
 	else
 		boardTitle.Text = string.format(
-			"Mực %d/%d | Bánh %d | Nitro %d | Cánh %d | Ω%d | ◆%d",
+			"Mực %d/%d | ●%d 🔥%d ▲%d Ω%d ◆%d ⬆%d",
 			used,
 			maxBlockQuota,
 			wheelCnt,
 			nitroCnt,
 			wingCnt,
 			magCnt,
-			bmpCnt
+			bmpCnt,
+			sprCnt
 		)
 		boardTitle.TextColor3 = Color3.fromRGB(130, 225, 255)
 	end
@@ -7805,6 +9216,14 @@ local function paintCell(col: number, row: number)
 		return
 	end
 
+	if currentBrush == GameConfig.CELL_TYPES.SpringBlock and countCellsOfType(GameConfig.CELL_TYPES.SpringBlock) >= GameConfig.MAX_SPRING_BLOCKS then
+		showBanner(
+			string.format("Tối đa %d Khối Lò Xo Nhảy (⬆) mỗi xe!", GameConfig.MAX_SPRING_BLOCKS),
+			Color3.fromRGB(175, 250, 95)
+		)
+		return
+	end
+
 	if strokeSnapshotPending then
 		strokeSnapshotPending = false
 		pushUndoSnapshot()
@@ -7825,7 +9244,7 @@ local function paintCell(col: number, row: number)
 	refreshGridVisuals()
 end
 
--- Thanh Gara 3 Khe Bản Vẽ Cá Nhân (Khe 1 | Khe 2 | Khe 3 | [Lưu Khe])
+-- Thanh Gara 4 Khe Bản Vẽ Cá Nhân (Khe 1..3 + Khe 4 Mở Rộng | Lưu | Top Xe | 👍 Top)
 local garageBar = Instance.new("Frame")
 garageBar.Name = "GarageSlotsBar"
 garageBar.Position = UDim2.fromOffset(15, 30)
@@ -7833,24 +9252,25 @@ garageBar.Size = UDim2.fromOffset(440, 26)
 garageBar.BackgroundTransparency = 1
 garageBar.Parent = drawBoard
 
+local unlockedSlotCount = GameConfig.BASE_BLUEPRINT_SLOT_COUNT
 local slotBtns: { [number]: TextButton } = {}
 local saveSlotBtn = Instance.new("TextButton")
 saveSlotBtn.Name = "SaveSlotButton"
 saveSlotBtn.Position = UDim2.fromOffset(270, 0)
-saveSlotBtn.Size = UDim2.fromOffset(90, 26)
+saveSlotBtn.Size = UDim2.fromOffset(64, 26)
 saveSlotBtn.BackgroundColor3 = Color3.fromRGB(35, 145, 165)
 saveSlotBtn.Font = Enum.Font.GothamBold
 saveSlotBtn.TextSize = 10
 saveSlotBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-saveSlotBtn.Text = "Lưu Khe 1"
+saveSlotBtn.Text = "Lưu #1"
 saveSlotBtn.Parent = garageBar
 addCorner(saveSlotBtn, 6)
 
 local lastCopyTopClientClock = 0
 local copyTopBtn = Instance.new("TextButton")
 copyTopBtn.Name = "CopyRoomTopButton"
-copyTopBtn.Position = UDim2.fromOffset(364, 0)
-copyTopBtn.Size = UDim2.fromOffset(76, 26)
+copyTopBtn.Position = UDim2.fromOffset(338, 0)
+copyTopBtn.Size = UDim2.fromOffset(54, 26)
 copyTopBtn.BackgroundColor3 = Color3.fromRGB(185, 125, 30)
 copyTopBtn.Font = Enum.Font.GothamBold
 copyTopBtn.TextSize = 10
@@ -7869,22 +9289,53 @@ copyTopBtn.Activated:Connect(function()
 	RemotesInit.GetEvent("CopyRoomTopRequest"):FireServer()
 end)
 
+local lastVoteTopClientClock = 0
+local voteTopBtn = Instance.new("TextButton")
+voteTopBtn.Name = "VoteChampionButton"
+voteTopBtn.Position = UDim2.fromOffset(396, 0)
+voteTopBtn.Size = UDim2.fromOffset(44, 26)
+voteTopBtn.BackgroundColor3 = Color3.fromRGB(195, 62, 118)
+voteTopBtn.Font = Enum.Font.GothamBold
+voteTopBtn.TextSize = 10
+voteTopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+voteTopBtn.Text = "👍Top"
+voteTopBtn.Parent = garageBar
+addCorner(voteTopBtn, 6)
+voteTopBtn.Activated:Connect(function()
+	local now = os.clock()
+	if (now - lastVoteTopClientClock) < GameConfig.CHAMPION_VOTE.CooldownSec then
+		showBanner("Đợi vài giây trước khi bình chọn tiếp nhé!", Color3.fromRGB(255, 200, 95))
+		return
+	end
+	lastVoteTopClientClock = now
+	playUiSfx("Click", 2.3)
+	RemotesInit.GetEvent("VoteChampionCartRequest"):FireServer()
+end)
+
 local function refreshGarageSlotButtons()
 	for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 		local btn = slotBtns[slotIdx]
 		if btn then
+			local locked = (slotIdx > unlockedSlotCount)
 			local cells = savedSlots[slotIdx]
 			local count = if cells then #cells else 0
-			local isSelected = (slotIdx == selectedSlot)
-			btn.Text = if count >= 3
-				then string.format("Khe %d (%d)", slotIdx, count)
-				else string.format("Khe %d (Trống)", slotIdx)
-			if isSelected then
-				btn.BackgroundColor3 = Color3.fromRGB(48, 108, 175)
-			elseif count >= 3 then
-				btn.BackgroundColor3 = Color3.fromRGB(34, 48, 68)
+			local isSelected = (slotIdx == selectedSlot) and not locked
+			if locked then
+				btn.Text = string.format("Khe %d 🔒", slotIdx)
+				btn.BackgroundColor3 = Color3.fromRGB(40, 34, 48)
+				btn.TextColor3 = Color3.fromRGB(175, 165, 195)
 			else
-				btn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
+				btn.Text = if count >= 3
+					then string.format("Khe %d(%d)", slotIdx, count)
+					else string.format("Khe %d", slotIdx)
+				btn.TextColor3 = Color3.fromRGB(235, 245, 255)
+				if isSelected then
+					btn.BackgroundColor3 = Color3.fromRGB(48, 108, 175)
+				elseif count >= 3 then
+					btn.BackgroundColor3 = Color3.fromRGB(34, 48, 68)
+				else
+					btn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
+				end
 			end
 			local stroke = btn:FindFirstChildOfClass("UIStroke")
 			if stroke then
@@ -7892,7 +9343,7 @@ local function refreshGarageSlotButtons()
 			end
 		end
 	end
-	saveSlotBtn.Text = string.format("Lưu Khe %d", selectedSlot)
+	saveSlotBtn.Text = string.format("Lưu #%d", selectedSlot)
 end
 
 local gridContainer = Instance.new("Frame")
@@ -7967,7 +9418,7 @@ UserInputService.InputChanged:Connect(function(inp: InputObject)
 	end
 end)
 
--- Thanh chọn 8 Cọ Vẽ (gồm Cánh Lượn, Nam Châm & Giáp Giảm Chấn Update 2.0)
+-- Thanh chọn 9 Cọ Vẽ (gồm Cánh Lượn, Nam Châm, Giáp Giảm Chấn & Lò Xo Nhảy Update 2.8)
 local brushBar = Instance.new("Frame")
 brushBar.Position = UDim2.fromOffset(15, 252)
 brushBar.Size = UDim2.fromOffset(440, 34)
@@ -7975,14 +9426,15 @@ brushBar.BackgroundTransparency = 1
 brushBar.Parent = drawBoard
 
 local brushSpecs = {
-	{ Type = GameConfig.CELL_TYPES.Frame, Label = "1. Khung", Color = Color3.fromRGB(165, 120, 70) },
-	{ Type = GameConfig.CELL_TYPES.Seat, Label = "2. Ghế", Color = Color3.fromRGB(55, 145, 225) },
-	{ Type = GameConfig.CELL_TYPES.Wheel, Label = "3. Bánh", Color = Color3.fromRGB(45, 175, 100) },
-	{ Type = GameConfig.CELL_TYPES.Thruster, Label = "4. Nitro", Color = Color3.fromRGB(215, 60, 45) },
-	{ Type = GameConfig.CELL_TYPES.GliderWing, Label = "5. Cánh ▲", Color = Color3.fromRGB(70, 195, 255) },
-	{ Type = GameConfig.CELL_TYPES.MagnetBlock, Label = "6. NamChâm", Color = Color3.fromRGB(185, 60, 210) },
-	{ Type = GameConfig.CELL_TYPES.BumperBlock, Label = "7. Giáp ◆", Color = Color3.fromRGB(220, 130, 40) },
-	{ Type = GameConfig.CELL_TYPES.Empty, Label = "8. Tẩy", Color = Color3.fromRGB(90, 95, 110) },
+	{ Type = GameConfig.CELL_TYPES.Frame, Label = "1.Khung", Color = Color3.fromRGB(165, 120, 70) },
+	{ Type = GameConfig.CELL_TYPES.Seat, Label = "2.Ghế", Color = Color3.fromRGB(55, 145, 225) },
+	{ Type = GameConfig.CELL_TYPES.Wheel, Label = "3.Bánh", Color = Color3.fromRGB(45, 175, 100) },
+	{ Type = GameConfig.CELL_TYPES.Thruster, Label = "4.Nitro", Color = Color3.fromRGB(215, 60, 45) },
+	{ Type = GameConfig.CELL_TYPES.GliderWing, Label = "5.Cánh▲", Color = Color3.fromRGB(70, 195, 255) },
+	{ Type = GameConfig.CELL_TYPES.MagnetBlock, Label = "6.HútΩ", Color = Color3.fromRGB(185, 60, 210) },
+	{ Type = GameConfig.CELL_TYPES.BumperBlock, Label = "7.Giáp◆", Color = Color3.fromRGB(220, 130, 40) },
+	{ Type = GameConfig.CELL_TYPES.SpringBlock, Label = "8.LòXo⬆", Color = Color3.fromRGB(120, 190, 42) },
+	{ Type = GameConfig.CELL_TYPES.Empty, Label = "9.Tẩy", Color = Color3.fromRGB(90, 95, 110) },
 }
 
 local brushBtns: { TextButton } = {}
@@ -7993,12 +9445,17 @@ for idx, sp in ipairs(brushSpecs) do
 	b.Size = UDim2.new(brushSlotWidth, -4, 1, 0)
 	b.BackgroundColor3 = sp.Color
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 8
+	b.TextScaled = true
 	b.TextWrapped = true
 	b.TextColor3 = Color3.fromRGB(255, 255, 255)
 	b.Text = sp.Label
 	b.Parent = brushBar
 	addCorner(b, 7)
+
+	local bConstraint = Instance.new("UITextSizeConstraint")
+	bConstraint.MinTextSize = 7
+	bConstraint.MaxTextSize = 9
+	bConstraint.Parent = b
 
 	local st = Instance.new("UIStroke")
 	st.Color = Color3.fromRGB(255, 255, 255)
@@ -8058,15 +9515,20 @@ loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.StarterBuggy, false)
 for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 	local slotBtn = Instance.new("TextButton")
 	slotBtn.Name = "BlueprintSlotBtn_" .. tostring(slotIdx)
-	slotBtn.Position = UDim2.fromOffset((slotIdx - 1) * 90, 0)
-	slotBtn.Size = UDim2.fromOffset(86, 26)
+	slotBtn.Position = UDim2.fromOffset((slotIdx - 1) * 67, 0)
+	slotBtn.Size = UDim2.fromOffset(64, 26)
 	slotBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
 	slotBtn.Font = Enum.Font.GothamBold
-	slotBtn.TextSize = 10
+	slotBtn.TextScaled = true
 	slotBtn.TextColor3 = Color3.fromRGB(235, 245, 255)
-	slotBtn.Text = string.format("Khe %d (Trống)", slotIdx)
+	slotBtn.Text = string.format("Khe %d", slotIdx)
 	slotBtn.Parent = garageBar
 	addCorner(slotBtn, 6)
+
+	local slotCstr = Instance.new("UITextSizeConstraint")
+	slotCstr.MinTextSize = 8
+	slotCstr.MaxTextSize = 10
+	slotCstr.Parent = slotBtn
 
 	local slotStroke = Instance.new("UIStroke")
 	slotStroke.Color = Color3.fromRGB(115, 225, 255)
@@ -8074,6 +9536,14 @@ for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 	slotStroke.Parent = slotBtn
 
 	slotBtn.Activated:Connect(function()
+		if slotIdx > unlockedSlotCount then
+			playUiSfx("Click", 1.65)
+			showBanner(
+				string.format("Khe %d đang khóa! Mở NÂNG CẤP (450 Ốc Vít hoặc VIP) để mở rộng Gara Khe 4!", slotIdx),
+				Color3.fromRGB(255, 195, 95)
+			)
+			return
+		end
 		selectedSlot = slotIdx
 		playUiSfx("Click", 2.0 + slotIdx * 0.08)
 		refreshGarageSlotButtons()
@@ -8086,7 +9556,7 @@ for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
 			)
 		else
 			showBanner(
-				string.format("Khe %d đang trống — Vẽ xe hoặc bấm [Lưu Khe %d] để lưu thiết kế hiện tại!", slotIdx, slotIdx),
+				string.format("Khe %d đang trống — Vẽ xe hoặc bấm [Lưu #%d] để lưu thiết kế hiện tại!", slotIdx, slotIdx),
 				Color3.fromRGB(255, 220, 120)
 			)
 		end
@@ -8289,54 +9759,38 @@ drawBoard:GetPropertyChangedSignal("Visible"):Connect(function()
 	refreshBlueprintHologram()
 end)
 
-local preset1Btn = Instance.new("TextButton")
-preset1Btn.Position = UDim2.fromOffset(15, 322)
-preset1Btn.Size = UDim2.fromOffset(68, 38)
-preset1Btn.BackgroundColor3 = Color3.fromRGB(55, 95, 145)
-preset1Btn.Font = Enum.Font.GothamBold
-preset1Btn.TextSize = 10
-preset1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset1Btn.Text = "Tân Thủ"
-preset1Btn.Parent = drawBoard
-addCorner(preset1Btn, 8)
-preset1Btn.Activated:Connect(function()
-	playUiSfx("Click", 1.95)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.StarterBuggy, true)
-end)
+local function makePresetBtn(x: number, w: number, bg: Color3, label: string, presetKey: string)
+	local b = Instance.new("TextButton")
+	b.Position = UDim2.fromOffset(x, 322)
+	b.Size = UDim2.fromOffset(w, 38)
+	b.BackgroundColor3 = bg
+	b.Font = Enum.Font.GothamBold
+	b.TextScaled = true
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.Text = label
+	b.Parent = drawBoard
+	addCorner(b, 8)
+	local c = Instance.new("UITextSizeConstraint")
+	c.MinTextSize = 8
+	c.MaxTextSize = 10
+	c.Parent = b
+	b.Activated:Connect(function()
+		playUiSfx("Click", 2.05)
+		local p = GameConfig.PRESET_BLUEPRINTS[presetKey]
+		if p then
+			loadPresetIntoGrid(p, true)
+		end
+	end)
+end
 
-local preset2Btn = Instance.new("TextButton")
-preset2Btn.Position = UDim2.fromOffset(87, 322)
-preset2Btn.Size = UDim2.fromOffset(68, 38)
-preset2Btn.BackgroundColor3 = Color3.fromRGB(115, 65, 155)
-preset2Btn.Font = Enum.Font.GothamBold
-preset2Btn.TextSize = 10
-preset2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset2Btn.Text = "Tên Lửa"
-preset2Btn.Parent = drawBoard
-addCorner(preset2Btn, 8)
-preset2Btn.Activated:Connect(function()
-	playUiSfx("Click", 2.05)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.RocketTank, true)
-end)
-
-local preset3Btn = Instance.new("TextButton")
-preset3Btn.Position = UDim2.fromOffset(159, 322)
-preset3Btn.Size = UDim2.fromOffset(72, 38)
-preset3Btn.BackgroundColor3 = Color3.fromRGB(40, 128, 168)
-preset3Btn.Font = Enum.Font.GothamBold
-preset3Btn.TextSize = 10
-preset3Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-preset3Btn.Text = "Tàu Lượn"
-preset3Btn.Parent = drawBoard
-addCorner(preset3Btn, 8)
-preset3Btn.Activated:Connect(function()
-	playUiSfx("Click", 2.15)
-	loadPresetIntoGrid(GameConfig.PRESET_BLUEPRINTS.SkyGlider, true)
-end)
+makePresetBtn(15, 50, Color3.fromRGB(55, 95, 145), "Tân Thủ", "StarterBuggy")
+makePresetBtn(68, 50, Color3.fromRGB(115, 65, 155), "Tên Lửa", "RocketTank")
+makePresetBtn(121, 54, Color3.fromRGB(40, 128, 168), "Tàu Lượn", "SkyGlider")
+makePresetBtn(178, 48, Color3.fromRGB(92, 158, 42), "Lò Xo", "SpringHopper")
 
 local clearBtn = Instance.new("TextButton")
-clearBtn.Position = UDim2.fromOffset(235, 322)
-clearBtn.Size = UDim2.fromOffset(50, 38)
+clearBtn.Position = UDim2.fromOffset(229, 322)
+clearBtn.Size = UDim2.fromOffset(38, 38)
 clearBtn.BackgroundColor3 = Color3.fromRGB(140, 55, 55)
 clearBtn.Font = Enum.Font.GothamBold
 clearBtn.TextSize = 10
@@ -8349,16 +9803,67 @@ clearBtn.Activated:Connect(function()
 	loadPresetIntoGrid({}, true)
 end)
 
+local overdriveSelected = false
+local overdriveToggleBtn = Instance.new("TextButton")
+overdriveToggleBtn.Name = "OverdriveToggleButton"
+overdriveToggleBtn.Position = UDim2.fromOffset(271, 322)
+overdriveToggleBtn.Size = UDim2.fromOffset(68, 38)
+overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 46, 62)
+overdriveToggleBtn.Font = Enum.Font.GothamBlack
+overdriveToggleBtn.TextScaled = true
+overdriveToggleBtn.TextColor3 = Color3.fromRGB(220, 195, 185)
+overdriveToggleBtn.Text = "🔥OD x1.6\nTẮT"
+overdriveToggleBtn.Parent = drawBoard
+addCorner(overdriveToggleBtn, 8)
+
+local odCstr = Instance.new("UITextSizeConstraint")
+odCstr.MinTextSize = 8
+odCstr.MaxTextSize = 10
+odCstr.Parent = overdriveToggleBtn
+
+local odStroke = Instance.new("UIStroke")
+odStroke.Color = Color3.fromRGB(255, 105, 55)
+odStroke.Thickness = 0
+odStroke.Parent = overdriveToggleBtn
+
 local launchBtn = Instance.new("TextButton")
-launchBtn.Position = UDim2.fromOffset(291, 322)
-launchBtn.Size = UDim2.fromOffset(164, 38)
-launchBtn.BackgroundColor3 = Color3.fromRGB(45, 185, 85)
-launchBtn.Font = Enum.Font.GothamBold
-launchBtn.TextSize = 13
+launchBtn.Position = UDim2.fromOffset(343, 322)
+launchBtn.Size = UDim2.fromOffset(112, 38)
+launchBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+launchBtn.Font = Enum.Font.GothamBlack
+launchBtn.TextScaled = true
 launchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-launchBtn.Text = "PHÓNG XE NGAY!"
+launchBtn.Text = "PHÓNG XE!"
 launchBtn.Parent = drawBoard
 addCorner(launchBtn, 8)
+
+local launchCstr = Instance.new("UITextSizeConstraint")
+launchCstr.MinTextSize = 10
+launchCstr.MaxTextSize = 13
+launchCstr.Parent = launchBtn
+
+local launchGrad = addGlossGradient(launchBtn, Color3.fromRGB(65, 215, 105), Color3.fromRGB(32, 148, 68))
+
+overdriveToggleBtn.Activated:Connect(function()
+	overdriveSelected = not overdriveSelected
+	playUiSfx("Click", if overdriveSelected then 2.35 else 1.85)
+	if overdriveSelected then
+		overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(195, 58, 38)
+		overdriveToggleBtn.TextColor3 = Color3.fromRGB(255, 238, 195)
+		overdriveToggleBtn.Text = "🔥OD x1.6\nBẬT!"
+		odStroke.Thickness = 1.8
+		launchBtn.Text = "PHÓNG OD!"
+		launchGrad.Color = ColorSequence.new(Color3.fromRGB(255, 118, 52), Color3.fromRGB(195, 42, 32))
+		showBanner("ĐÃ BẬT OVERDRIVE x1.6! Sát thương x1.65 & toàn bộ Ốc Vít thu hoạch nhân x1.6!", Color3.fromRGB(255, 125, 75))
+	else
+		overdriveToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 46, 62)
+		overdriveToggleBtn.TextColor3 = Color3.fromRGB(220, 195, 185)
+		overdriveToggleBtn.Text = "🔥OD x1.6\nTẮT"
+		odStroke.Thickness = 0
+		launchBtn.Text = "PHÓNG XE!"
+		launchGrad.Color = ColorSequence.new(Color3.fromRGB(65, 215, 105), Color3.fromRGB(32, 148, 68))
+	end
+end)
 
 launchBtn.Activated:Connect(function()
 	local payload = buildCurrentPayload()
@@ -8371,7 +9876,7 @@ launchBtn.Activated:Connect(function()
 		resetLocalNitroState(false)
 	end
 	drawBoard.Visible = false
-	RemotesInit.GetEvent("SpawnDrawnCartRequest"):FireServer(payload)
+	RemotesInit.GetEvent("SpawnDrawnCartRequest"):FireServer(payload, overdriveSelected)
 end)
 
 -- 4. Cụm 4 Nút Thao Tác Nhanh Gọn Giữa Dưới (Rộng 392px để nhường trọn 2 góc trái/phải cho Phím Lái Xe Mobile!)
@@ -8401,6 +9906,44 @@ local btnOpenDraw = makeActionBtn(1, "BẢNG VẼ [B]", Color3.fromRGB(45, 130, 
 local btnNitro = makeActionBtn(2, "GIỮ NITRO [F]", Color3.fromRGB(220, 85, 35))
 local btnRecall = makeActionBtn(3, "VỀ XƯỞNG [R]", Color3.fromRGB(50, 155, 95))
 local btnShop = makeActionBtn(4, "NÂNG CẤP", Color3.fromRGB(140, 65, 190))
+addGlossGradient(btnNitro, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 190, 185))
+
+-- Dải nút kỹ năng gọn phía trên bottomRow (chỉ hiện khi đang lái xe, nằm giữa dưới tránh hoàn toàn phím lái Mobile!)
+local driveSkillRow = Instance.new("Frame")
+driveSkillRow.Name = "DriveSkillRow"
+driveSkillRow.AnchorPoint = Vector2.new(0.5, 1)
+driveSkillRow.Position = UDim2.new(0.5, 0, 1, -64)
+driveSkillRow.Size = UDim2.fromOffset(264, 28)
+driveSkillRow.BackgroundTransparency = 1
+driveSkillRow.Visible = false
+driveSkillRow.Parent = gui
+
+local btnFlipCart = Instance.new("TextButton")
+btnFlipCart.Name = "FlipCartButton"
+btnFlipCart.AnchorPoint = Vector2.new(0.5, 0)
+btnFlipCart.Position = UDim2.new(0.5, 0, 0, 0)
+btnFlipCart.Size = UDim2.fromOffset(124, 28)
+btnFlipCart.BackgroundColor3 = Color3.fromRGB(36, 132, 168)
+btnFlipCart.Font = Enum.Font.GothamBold
+btnFlipCart.TextSize = 11
+btnFlipCart.TextColor3 = Color3.fromRGB(240, 252, 255)
+btnFlipCart.Text = "↻ LẬT XE [G]"
+btnFlipCart.Parent = driveSkillRow
+addCorner(btnFlipCart, 8)
+
+local btnSpringJump = Instance.new("TextButton")
+btnSpringJump.Name = "SpringJumpButton"
+btnSpringJump.AnchorPoint = Vector2.new(1, 0)
+btnSpringJump.Position = UDim2.new(1, 0, 0, 0)
+btnSpringJump.Size = UDim2.fromOffset(128, 28)
+btnSpringJump.BackgroundColor3 = Color3.fromRGB(95, 185, 42)
+btnSpringJump.Font = Enum.Font.GothamBold
+btnSpringJump.TextSize = 11
+btnSpringJump.TextColor3 = Color3.fromRGB(245, 255, 230)
+btnSpringJump.Text = "⬆ LÒ XO [E]"
+btnSpringJump.Visible = false
+btnSpringJump.Parent = driveSkillRow
+addCorner(btnSpringJump, 8)
 
 -- 5. Bảng Shop Nâng Cấp Ốc Vít Vàng, Màu Lửa Nitro, Giftcode & VIP Robux
 local shopModal = Instance.new("Frame")
@@ -8459,7 +10002,7 @@ giftcodeInput.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
 giftcodeInput.Font = Enum.Font.GothamBold
 giftcodeInput.TextSize = 12
 giftcodeInput.TextColor3 = Color3.fromRGB(245, 250, 255)
-giftcodeInput.PlaceholderText = "Nhập Giftcode (VD: TURBO25, ICE100, DRAW1000)..."
+giftcodeInput.PlaceholderText = "Nhập Giftcode (VD: FRONT30, SPRING28, DRAW1000)..."
 giftcodeInput.PlaceholderColor3 = Color3.fromRGB(145, 160, 185)
 giftcodeInput.Text = ""
 giftcodeInput.ClearTextOnFocus = false
@@ -8597,6 +10140,10 @@ local rowTurbo = addShopRow("[ỐC VÍT: 250] Động Cơ Phản Lực Cấp 2 (
 	RemotesInit.GetEvent("BuyUpgradeRequest"):FireServer("TurboNitroUpgrade")
 end)
 
+local rowExtraGarage = addShopRow("[ỐC VÍT: 450] Mở Rộng Gara Khe 4 (Lưu Thêm Bản Vẽ Thứ 4)", Color3.fromRGB(52, 118, 165), function()
+	RemotesInit.GetEvent("BuyUpgradeRequest"):FireServer("ExtraGarageSlotUpgrade")
+end)
+
 local rowFlamePlasma = addShopRow("[ỐC VÍT: 180] Màu Lửa Nitro: Lửa Xanh Điện Tử", Color3.fromRGB(35, 120, 210), function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("PlasmaBlue")
 end)
@@ -8623,6 +10170,14 @@ end)
 
 local rowPaintObsidian = addShopRow("[ỐC VÍT: 620] Sơn Khung Xe: Sơn Đen Carbon Neon", Color3.fromRGB(42, 50, 74), function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("ObsidianNeon")
+end)
+
+local rowPaintSolar = addShopRow("[ỐC VÍT: 850] Sơn Khung Xe: Sơn Hoàng Kim Mặt Trời", Color3.fromRGB(185, 138, 28), function()
+	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("SolarGold")
+end)
+
+local rowPaintEmerald = addShopRow("[ỐC VÍT: 980] Sơn Khung Xe: Sơn Lục Bảo Plasma", Color3.fromRGB(28, 152, 98), function()
+	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("PlasmaEmerald")
 end)
 
 local rowPaintDefault = addShopRow("[ĐANG DÙNG] Sơn Khung Xe: Màu Vật Liệu Gốc", Color3.fromRGB(122, 96, 66), function()
@@ -8653,14 +10208,15 @@ local rowWheels = addShopRow("[PASS] Bánh Xe Địa Hình Khổng Lồ (Bám D�
 	RemotesInit.GetEvent("ShopPurchaseRequest"):FireServer("Gamepass", "MonsterWheelsPass")
 end)
 
--- 6. Quản lý trạng thái Giữ/Nhả Nitro chống kẹt tuyệt đối trên cả Cảm Ứng Mobile lẫn Bàn Phím PC!
+-- 6. Quản lý trạng thái Giữ/Nhả Nitro chống kẹt tuyệt đối trên Cảm Ứng Mobile, Bàn Phím PC & Tay Cầm Console!
 local ctrlRemote = RemotesInit.GetEvent("CartControlEvent")
 local activeNitroPointer: InputObject? = nil
 local isNitroKeyHeld = false
+local isNitroGamepadHeld = false
 local sentNitroState = false
 
 local function updateNitroDesiredState()
-	local wantNitro = (activeNitroPointer ~= nil) or isNitroKeyHeld
+	local wantNitro = (activeNitroPointer ~= nil) or isNitroKeyHeld or isNitroGamepadHeld
 	if wantNitro ~= sentNitroState then
 		sentNitroState = wantNitro
 		btnNitro.BackgroundColor3 = if wantNitro then Color3.fromRGB(255, 145, 40) else Color3.fromRGB(220, 85, 35)
@@ -8671,6 +10227,7 @@ end
 resetLocalNitroState = function(notifyServer: boolean)
 	activeNitroPointer = nil
 	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
 	if notifyServer then
 		updateNitroDesiredState()
 	else
@@ -8679,14 +10236,32 @@ resetLocalNitroState = function(notifyServer: boolean)
 	end
 end
 
-btnOpenDraw.Activated:Connect(function()
+local function toggleDrawBoardSafe()
 	giftcodeInput:ReleaseFocus()
+	summaryCard.Visible = false
+	guideModal.Visible = false
 	shopModal.Visible = false
 	drawBoard.Visible = not drawBoard.Visible
 	if not drawBoard.Visible then
 		shareCodeInput:ReleaseFocus()
 	end
-end)
+end
+
+local function triggerRecallSafe()
+	activeNitroPointer = nil
+	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
+	updateNitroDesiredState()
+	ctrlRemote:FireServer("RecallToWorkshop")
+	shareCodeInput:ReleaseFocus()
+	giftcodeInput:ReleaseFocus()
+	summaryCard.Visible = false
+	shopModal.Visible = false
+	guideModal.Visible = false
+	drawBoard.Visible = true
+end
+
+btnOpenDraw.Activated:Connect(toggleDrawBoardSafe)
 
 btnShop.Activated:Connect(function()
 	shareCodeInput:ReleaseFocus()
@@ -8699,15 +10274,40 @@ btnShop.Activated:Connect(function()
 	end
 end)
 
-btnRecall.Activated:Connect(function()
-	activeNitroPointer = nil
-	isNitroKeyHeld = false
-	updateNitroDesiredState()
-	ctrlRemote:FireServer("RecallToWorkshop")
-	shopModal.Visible = false
-	guideModal.Visible = false
-	drawBoard.Visible = true
-end)
+btnRecall.Activated:Connect(triggerRecallSafe)
+
+local lastFlipClientReq = 0
+local function triggerFlipCartSafe()
+	if not hasActiveCart then
+		return
+	end
+	local now = os.clock()
+	if (now - lastFlipClientReq) < 0.6 then
+		return
+	end
+	lastFlipClientReq = now
+	playUiSfx("Click", 1.75)
+	ctrlRemote:FireServer("FlipCart")
+end
+btnFlipCart.Activated:Connect(triggerFlipCartSafe)
+
+local lastSpringClientReq = 0
+local hasSpringBlocksActive = false
+local function triggerSpringJumpSafe()
+	if not hasActiveCart then
+		return
+	end
+	local now = os.clock()
+	if (now - lastSpringClientReq) < 0.3 then
+		return
+	end
+	lastSpringClientReq = now
+	if hasSpringBlocksActive then
+		playUiSfx("Click", 2.35)
+	end
+	ctrlRemote:FireServer("SpringJump")
+end
+btnSpringJump.Activated:Connect(triggerSpringJumpSafe)
 
 btnNitro.InputBegan:Connect(function(inp: InputObject)
 	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -8720,21 +10320,20 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gp: boolean)
 	if gp then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B then
-		shopModal.Visible = false
-		guideModal.Visible = false
-		drawBoard.Visible = not drawBoard.Visible
+	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.DPadUp then
+		toggleDrawBoardSafe()
 	elseif input.KeyCode == Enum.KeyCode.F then
 		isNitroKeyHeld = true
 		updateNitroDesiredState()
-	elseif input.KeyCode == Enum.KeyCode.R then
-		activeNitroPointer = nil
-		isNitroKeyHeld = false
+	elseif input.KeyCode == Enum.KeyCode.ButtonX then
+		isNitroGamepadHeld = true
 		updateNitroDesiredState()
-		ctrlRemote:FireServer("RecallToWorkshop")
-		shopModal.Visible = false
-		guideModal.Visible = false
-		drawBoard.Visible = true
+	elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonY then
+		triggerRecallSafe()
+	elseif (input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.ButtonL1) and hasActiveCart then
+		triggerFlipCartSafe()
+	elseif (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonR1) and hasActiveCart then
+		triggerSpringJumpSafe()
 	elseif input.KeyCode == Enum.KeyCode.Z and drawBoard.Visible then
 		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
 			performUndo()
@@ -8755,6 +10354,9 @@ UserInputService.InputEnded:Connect(function(inp: InputObject)
 	if inp.KeyCode == Enum.KeyCode.F then
 		isNitroKeyHeld = false
 		updateNitroDesiredState()
+	elseif inp.KeyCode == Enum.KeyCode.ButtonX then
+		isNitroGamepadHeld = false
+		updateNitroDesiredState()
 	end
 end)
 
@@ -8763,14 +10365,21 @@ UserInputService.WindowFocusReleased:Connect(function()
 	strokeSnapshotPending = false
 	activeNitroPointer = nil
 	isNitroKeyHeld = false
+	isNitroGamepadHeld = false
 	updateNitroDesiredState()
 end)
 
 -- 7. Cập nhật dữ liệu từ Server & leaderstats
 local lastKnownBolts: number? = nil
 local function syncBoltsLabel(val: number)
-	if lastKnownBolts ~= nil and val > lastKnownBolts and not hasActiveCart then
-		playUiSfx("Reward", 1.35)
+	if lastKnownBolts ~= nil and val > lastKnownBolts then
+		if not hasActiveCart then
+			playUiSfx("Reward", 1.35)
+		end
+		boltsHudLbl.BackgroundColor3 = Color3.fromRGB(145, 112, 32)
+		TweenService:Create(boltsHudLbl, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundColor3 = Color3.fromRGB(44, 38, 22),
+		}):Play()
 	end
 	lastKnownBolts = val
 	boltsHudLbl.Text = string.format("ỐC VÍT: %d", val)
@@ -8808,6 +10417,12 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 	if perks.HasTurbo == true then
 		rowTurbo.Text = "[ĐÃ MỞ KHÓA] Động Cơ Phản Lực Cấp 2 (+35%)"
+	end
+	if perks.HasExtraGarage == true or perks.HasVIP == true then
+		rowExtraGarage.Text = "[ĐÃ MỞ KHÓA] Gara Mở Rộng 4 Khe Bản Vẽ"
+	end
+	if typeof(perks.UnlockedSlots) == "number" then
+		unlockedSlotCount = math.clamp(math.floor(perks.UnlockedSlots), GameConfig.BASE_BLUEPRINT_SLOT_COUNT, GameConfig.BLUEPRINT_SLOT_COUNT)
 	end
 	if perks.HasVIP == true then
 		rowVIP.Text = "[ĐÃ SỞ HỮU] Bản Vẽ Titan Vàng VIP (160 HP + 36 Khối)"
@@ -8863,6 +10478,8 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	updatePaintRow(rowPaintCyber, "CyberCyan")
 	updatePaintRow(rowPaintCrimson, "CrimsonRacer")
 	updatePaintRow(rowPaintObsidian, "ObsidianNeon")
+	updatePaintRow(rowPaintSolar, "SolarGold")
+	updatePaintRow(rowPaintEmerald, "PlasmaEmerald")
 	updatePaintRow(rowPaintDefault, "DefaultMaterial")
 
 	-- Đồng bộ Chuỗi Điểm Danh 7 Ngày + Nhiệm Vụ Ngày + Thành Tựu & tự đẩy mục sẵn sàng nhận lên đầu Shop!
@@ -9026,6 +10643,7 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	local elapsedNow = tonumber(snap.ElapsedSec) or 0
 	if activeNow ~= hasActiveCart then
 		hasActiveCart = activeNow
+		driveSkillRow.Visible = activeNow
 		table.clear(shownRunHints)
 		if not activeNow and resetLocalNitroState then
 			resetLocalNitroState(false)
@@ -9058,11 +10676,49 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 			showBanner("CHẶNG CUỐI 800M -> 1,000M! Đốt hết Nitro nước rút về Đài Vinh Quang!", Color3.fromRGB(115, 250, 165))
 		end
 	end
+	local springsIntact = math.floor(tonumber(snap.SpringsIntact) or 0)
+	local springReady = (snap.SpringReady == true)
+	hasSpringBlocksActive = activeNow and (springsIntact > 0)
+	if activeNow then
+		if springsIntact > 0 then
+			btnFlipCart.AnchorPoint = Vector2.new(0, 0)
+			btnFlipCart.Position = UDim2.new(0, 0, 0, 0)
+			btnSpringJump.Visible = true
+			btnSpringJump.BackgroundColor3 = if springReady then Color3.fromRGB(95, 185, 42) else Color3.fromRGB(72, 92, 66)
+			btnSpringJump.Text = if springReady then "⬆ LÒ XO [E]" else "⬆ ĐANG NẠP..."
+		else
+			btnFlipCart.AnchorPoint = Vector2.new(0.5, 0)
+			btnFlipCart.Position = UDim2.new(0.5, 0, 0, 0)
+			btnSpringJump.Visible = false
+		end
+	else
+		btnSpringJump.Visible = false
+	end
+
 	local targetM = math.max(1, tonumber(snap.TargetMeters) or GameConfig.TARGET_DISTANCE_M)
 	local ratio = math.clamp(meters / targetM, 0, 1)
 	local evTitle = if type(snap.ActiveEventTitle) == "string" then snap.ActiveEventTitle else nil
 	local evSec = math.floor(tonumber(snap.ActiveEventSec) or 0)
-	if evTitle and evSec > 0 then
+	local sprintPhase = if type(snap.SprintPhase) == "string" then snap.SprintPhase else "Idle"
+	local sprintSec = math.floor(tonumber(snap.SprintSec) or 0)
+	local sprintLeaderName = if type(snap.SprintLeaderName) == "string" then snap.SprintLeaderName else nil
+	local sprintLeaderM = math.floor(tonumber(snap.SprintLeaderM) or 0)
+
+	if sprintPhase == "Active" and sprintSec > 0 then
+		if sprintLeaderName and sprintLeaderM > 0 then
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG %ds] Dẫn: %s (%dM)", meters, targetM, sprintSec, sprintLeaderName, sprintLeaderM)
+		else
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG %ds] Phóng ngay giật +50 Vít!", meters, targetM, sprintSec)
+		end
+		distHeader.TextColor3 = Color3.fromRGB(115, 255, 185)
+	elseif sprintPhase == "Countdown" and sprintSec > 0 then
+		if activeNow then
+			distHeader.Text = string.format("%d/%dM | [ĐUA PHÒNG -%ds] Sắp xuất phát (+50 Vít)!", meters, targetM, sprintSec)
+		else
+			distHeader.Text = string.format("[ĐUA NƯỚC RÚT SAU %ds] Chuẩn bị xe tại Xưởng (+50 Vít Top 1!)", sprintSec)
+		end
+		distHeader.TextColor3 = Color3.fromRGB(190, 255, 100)
+	elseif evTitle and evSec > 0 then
 		distHeader.Text = string.format("%d/%dM | [SỰ KIỆN %ds] %s", meters, targetM, evSec, evTitle)
 		distHeader.TextColor3 = Color3.fromRGB(115, 245, 255)
 	else
@@ -9071,12 +10727,18 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	end
 	local speedVal = tonumber(snap.Speed) or 0
 	local isDrafting = activeNow and (snap.IsDrafting == true)
+	local isOverdriveNow = activeNow and (snap.IsOverdrive == true)
+	local airComboNow = if activeNow then math.floor(tonumber(snap.AirCombo) or 0) else 0
 	local blocksIntact = tonumber(snap.BlocksIntact) or 0
+	local comboBadge = if airComboNow >= 2 then string.format(" x%d", airComboNow) else ""
 	if isDrafting then
-		speedAndBlocksLbl.Text = string.format("HÚT GIÓ! %d  |  KHỐI: %d", speedVal, blocksIntact)
+		speedAndBlocksLbl.Text = string.format("HÚT GIÓ! %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
 		speedAndBlocksLbl.TextColor3 = Color3.fromRGB(105, 248, 255)
+	elseif isOverdriveNow then
+		speedAndBlocksLbl.Text = string.format("🔥OD %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
+		speedAndBlocksLbl.TextColor3 = Color3.fromRGB(255, 125, 78)
 	else
-		speedAndBlocksLbl.Text = string.format("TỐC ĐỘ: %d  |  KHỐI: %d", speedVal, blocksIntact)
+		speedAndBlocksLbl.Text = string.format("TỐC ĐỘ: %d%s | KHỐI: %d", speedVal, comboBadge, blocksIntact)
 		if speedVal >= 125 then
 			speedAndBlocksLbl.TextColor3 = Color3.fromRGB(255, 115, 75)
 		elseif speedVal >= 85 then
@@ -9148,6 +10810,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
@@ -9170,9 +10833,109 @@ local boostFlashUntil = 0
 local finishFlashUntil = 0
 local triggeredFinishFlash = false
 local isDrafting = false
+local isSprintActive = false
+local isOverdriveRun = false
 local hasActiveCart = false
 local activeEventId: string? = nil
 local cachedAtmo: Atmosphere? = Lighting:FindFirstChildOfClass("Atmosphere")
+local isAudioMuted = (localPlayer:GetAttribute("AudioMuted") == true)
+local isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
+
+-- Âm thanh Động Cơ DSP, Gió Rít DSP & Nhạc Nền Động BGM (khởi tạo 1 lần ngoài RenderStepped, ăn theo nút 🔊 & 🎵!)
+local engineHumSound = Instance.new("Sound")
+engineHumSound.Name = "LocalEngineHumSound"
+engineHumSound.SoundId = GameConfig.SOUNDS.NitroRoar
+engineHumSound.Looped = true
+engineHumSound.Volume = 0
+engineHumSound.PlaybackSpeed = 0.55
+engineHumSound.Parent = SoundService
+
+local engineEq = Instance.new("EqualizerSoundEffect")
+engineEq.LowGain = 6
+engineEq.MidGain = -2
+engineEq.HighGain = -18
+engineEq.Parent = engineHumSound
+
+local windLoopSound = Instance.new("Sound")
+windLoopSound.Name = "LocalWindLoopSound"
+windLoopSound.SoundId = GameConfig.SOUNDS.NitroRoar
+windLoopSound.Looped = true
+windLoopSound.Volume = 0
+windLoopSound.PlaybackSpeed = 1.95
+windLoopSound.Parent = SoundService
+
+local windEq = Instance.new("EqualizerSoundEffect")
+windEq.LowGain = -22
+windEq.MidGain = -4
+windEq.HighGain = 8
+windEq.Parent = windLoopSound
+
+local bgmSound = Instance.new("Sound")
+bgmSound.Name = "LocalWorkshopBgm"
+bgmSound.SoundId = GameConfig.SOUNDS.WorkshopBgm
+bgmSound.Looped = true
+bgmSound.Volume = 0
+bgmSound.PlaybackSpeed = 1.0
+bgmSound.Parent = SoundService
+
+local myCartSeatSynced: BasePart? = nil
+local seatChildAddedConn: RBXScriptConnection? = nil
+
+local function applyMuteToSound(snd: Sound)
+	local baseAttr = snd:GetAttribute("BaseVolume")
+	local baseVol: number
+	if typeof(baseAttr) == "number" then
+		baseVol = baseAttr
+	else
+		baseVol = snd.Volume
+		snd:SetAttribute("BaseVolume", baseVol)
+	end
+	snd.Volume = if isAudioMuted then 0 else baseVol
+end
+
+local function syncCartSeatSoundsMute(seatPart: BasePart?)
+	if seatChildAddedConn then
+		seatChildAddedConn:Disconnect()
+		seatChildAddedConn = nil
+	end
+	myCartSeatSynced = seatPart
+	if not seatPart or not seatPart.Parent then
+		return
+	end
+	for _, child in ipairs(seatPart:GetChildren()) do
+		if child:IsA("Sound") then
+			applyMuteToSound(child)
+		end
+	end
+	seatChildAddedConn = seatPart.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("Sound") then
+			applyMuteToSound(child)
+		end
+	end)
+end
+
+localPlayer:GetAttributeChangedSignal("AudioMuted"):Connect(function()
+	isAudioMuted = (localPlayer:GetAttribute("AudioMuted") == true)
+	if isAudioMuted then
+		engineHumSound.Volume = 0
+		windLoopSound.Volume = 0
+		bgmSound.Volume = 0
+	end
+	if myCartSeatSynced and myCartSeatSynced.Parent then
+		for _, child in ipairs(myCartSeatSynced:GetChildren()) do
+			if child:IsA("Sound") then
+				applyMuteToSound(child)
+			end
+		end
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("MusicMuted"):Connect(function()
+	isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
+	if isMusicMuted then
+		bgmSound.Volume = 0
+	end
+end)
 
 -- Hệ thống Bóng Ma Kỷ Lục Speedrun 100% cục bộ (0 độ trễ mạng, 0 tạo mới Instance trong RenderStepped!)
 local MAX_GHOST_SAMPLES = 600
@@ -9365,6 +11128,7 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 		lastSampleClock = 0
 		ghostSampleCursor = 1
 		cachedMyCartSeat = nil
+		syncCartSeatSoundsMute(nil)
 		triggeredFinishFlash = false
 	end
 	prevElapsedSnap = if hasCart then elapsedSnap else 0
@@ -9383,6 +11147,8 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	currentSpeed = newSpeed
 	currentMeters = if hasCart then meters else 0
 	isDrafting = hasCart and (snap.IsDrafting == true)
+	isSprintActive = (snap.SprintPhase == "Active")
+	isOverdriveRun = hasCart and (snap.IsOverdrive == true)
 	activeEventId = if type(snap.ActiveEventId) == "string" then snap.ActiveEventId else nil
 	local blocks = tonumber(snap.BlocksIntact) or 0
 	if hasCart then
@@ -9419,7 +11185,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if cam then
 		local eventFovBonus = if currentSpeed > 15 and (activeEventId == "OverchargeNitro" or activeEventId == "TailwindBoost") then 3 else 0
 		local draftFovBonus = if isDrafting then 4.5 else 0
-		local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + boostPulse * 4.5, 70, 98)
+		local overdriveFovBonus = if isOverdriveRun and currentSpeed > 25 then 2.5 else 0
+		local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + overdriveFovBonus + boostPulse * 4.5, 70, 100)
 		cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.clamp(dt * 8.5, 0.04, 0.35)
 	end
 
@@ -9472,14 +11239,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- Ghi quỹ đạo lượt hiện tại (0.25s/mẫu) & cập nhật Bóng Ma Kỷ Lục Speedrun cục bộ (0 cấp phát Instance!)
 	if hasActiveCart then
-		local runElapsed = math.max(0, now - runStartClock)
-		if not triggeredFinishFlash and #currentRunSamples < MAX_GHOST_SAMPLES and (now - lastSampleClock) >= GHOST_SAMPLE_INTERVAL then
-			if not cachedMyCartSeat or cachedMyCartSeat.Parent == nil then
-				local myCart = Workspace:FindFirstChild(myCartModelName)
-				if myCart and myCart:IsA("Model") then
-					cachedMyCartSeat = myCart.PrimaryPart
+		if not cachedMyCartSeat or cachedMyCartSeat.Parent == nil then
+			local myCart = Workspace:FindFirstChild(myCartModelName)
+			if myCart and myCart:IsA("Model") then
+				cachedMyCartSeat = myCart.PrimaryPart
+				if cachedMyCartSeat then
+					syncCartSeatSoundsMute(cachedMyCartSeat)
 				end
 			end
+		elseif myCartSeatSynced ~= cachedMyCartSeat then
+			syncCartSeatSoundsMute(cachedMyCartSeat)
+		end
+
+		local runElapsed = math.max(0, now - runStartClock)
+		if not triggeredFinishFlash and #currentRunSamples < MAX_GHOST_SAMPLES and (now - lastSampleClock) >= GHOST_SAMPLE_INTERVAL then
 			if cachedMyCartSeat then
 				lastSampleClock = now
 				table.insert(currentRunSamples, { T = runElapsed, Pos = cachedMyCartSeat.Position })
@@ -9501,6 +11274,61 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	elseif ghostModel.Parent ~= nil then
 		ghostModel.Parent = nil
+	end
+	if not hasActiveCart and seatChildAddedConn then
+		syncCartSeatSoundsMute(nil)
+	end
+
+	-- Điều khiển âm lượng & cao độ tiếng Động Cơ / Gió Rít mượt theo tốc độ thực (0 cấp phát Instance!)
+	local audioLerp = math.clamp(dt * 8, 0.05, 0.35)
+	if hasActiveCart and not isAudioMuted and currentSpeed > 4 then
+		if not engineHumSound.IsPlaying then
+			engineHumSound:Play()
+		end
+		local targetEngVol = math.clamp((currentSpeed - 4) / 95, 0, 1) * 0.15
+		local targetEngPitch = 0.55 + math.clamp(currentSpeed / 120, 0, 1) * 0.9 + (if isDrafting then 0.12 else 0)
+		engineHumSound.Volume = engineHumSound.Volume + (targetEngVol - engineHumSound.Volume) * audioLerp
+		engineHumSound.PlaybackSpeed = engineHumSound.PlaybackSpeed + (targetEngPitch - engineHumSound.PlaybackSpeed) * audioLerp
+	else
+		engineHumSound.Volume = engineHumSound.Volume * (1 - audioLerp)
+		if engineHumSound.IsPlaying and engineHumSound.Volume < 0.004 then
+			engineHumSound.Volume = 0
+			engineHumSound:Stop()
+		end
+	end
+
+	if hasActiveCart and not isAudioMuted and currentSpeed > 65 then
+		if not windLoopSound.IsPlaying then
+			windLoopSound:Play()
+		end
+		local targetWindVol = math.clamp((currentSpeed - 65) / 80, 0, 1) * 0.13
+		local targetWindPitch = 1.92 + math.clamp((currentSpeed - 65) / 95, 0, 1) * 0.6
+		windLoopSound.Volume = windLoopSound.Volume + (targetWindVol - windLoopSound.Volume) * audioLerp
+		windLoopSound.PlaybackSpeed = windLoopSound.PlaybackSpeed + (targetWindPitch - windLoopSound.PlaybackSpeed) * audioLerp
+	else
+		windLoopSound.Volume = windLoopSound.Volume * (1 - audioLerp)
+		if windLoopSound.IsPlaying and windLoopSound.Volume < 0.004 then
+			windLoopSound.Volume = 0
+			windLoopSound:Stop()
+		end
+	end
+
+	-- Nhạc nền động BGM: êm dịu tại Xưởng, tăng năng lượng nhẹ khi phóng tốc độ cao / Đua Nước Rút / Overdrive!
+	if not isAudioMuted and not isMusicMuted then
+		if not bgmSound.IsPlaying then
+			bgmSound:Play()
+		end
+		local intense = isSprintActive or isOverdriveRun or (hasActiveCart and currentSpeed > 85)
+		local targetBgmVol = if intense then 0.2 else (if hasActiveCart then 0.16 else 0.12)
+		local targetBgmPitch = if isOverdriveRun then 1.07 elseif isSprintActive then 1.05 elseif hasActiveCart and currentSpeed > 85 then 1.03 else 1.0
+		bgmSound.Volume = bgmSound.Volume + (targetBgmVol - bgmSound.Volume) * math.clamp(dt * 3, 0.03, 0.2)
+		bgmSound.PlaybackSpeed = bgmSound.PlaybackSpeed + (targetBgmPitch - bgmSound.PlaybackSpeed) * math.clamp(dt * 3, 0.03, 0.2)
+	else
+		bgmSound.Volume = bgmSound.Volume * (1 - audioLerp)
+		if bgmSound.IsPlaying and bgmSound.Volume < 0.004 then
+			bgmSound.Volume = 0
+			bgmSound:Stop()
+		end
 	end
 end)
 ]]></ProtectedString>
