@@ -1,0 +1,12 @@
+{
+  "files.associations": {
+    "*.luau": "luau"
+  },
+  "files.encoding": "utf8",
+  "luau-lsp.rojo.projectFile": "default.project.json",
+  "luau-lsp.sourcemap.enabled": true,
+  "luau-lsp.sourcemap.autogenerate": true,
+  "luau-lsp.types.roblox": true,
+  "editor.tabSize": 4,
+  "editor.insertSpaces": false
+}

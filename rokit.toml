@@ -1,0 +1,4 @@
+# Quản lý phiên bản công cụ chuẩn cho Antigravity IDE (https://github.com/rojo-rbx/rokit)
+[tools]
+rojo = "rojo-rbx/rojo@7.4.4"
+selene = "Kampfkarren/selene@0.27.1"

@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Rojo: Serve Live Sync",
+      "type": "shell",
+      "command": "rojo serve default.project.json",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Rojo: Build Place (.rbxlx)",
+      "type": "shell",
+      "command": "rojo build default.project.json -o Draw_Weld_Cart_Survival_MVP.rbxlx",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rojo: Generate Sourcemap for Luau LSP",
+      "type": "shell",
+      "command": "rojo sourcemap default.project.json --output sourcemap.json",
+      "problemMatcher": []
+    },
+    {
+      "label": "Selene: Lint Luau Source",
+      "type": "shell",
+      "command": "selene src/",
+      "problemMatcher": []
+    },
+    {
+      "label": "QA: Verify Project Integrity",
+      "type": "shell",
+      "command": "python tools/verify_project.py",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+*.rbxl.lock
+*.rbxlx.lock
+/build/
+_temp/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
