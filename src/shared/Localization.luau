@@ -188,7 +188,7 @@ function Localization.GetClientLang(localPlayer: Player): LangCode
 	return Localization.GetPlayerLang(localPlayer)
 end
 
-function Localization.SetPlayerLang(player: Player, rawLang: any): LangCode?
+function Localization.SetPlayerLang(player: Player, rawLang: unknown): LangCode?
 	if rawLang == "vi" or rawLang == "en" then
 		player:SetAttribute("PreferredLang", rawLang)
 		return rawLang

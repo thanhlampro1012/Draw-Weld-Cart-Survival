@@ -38,9 +38,8 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
-local ServerFolder = script.Parent :: Instance
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
-local AnalyticsTracker = require(ServerFolder:WaitForChild("AnalyticsTracker"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
 
 local CartBuilderService = {}
 
@@ -541,7 +540,7 @@ local function emitFinishFireworks(originPos: Vector3)
 	end
 end
 
-local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
+local function sanitizeBlueprint(player: Player, rawCells: unknown): { { number } }
 	local maxBlocks = DataManager.GetMaxBlocksForPlayer(
 		player,
 		GameConfig.BASE_MAX_BLOCKS,
@@ -549,7 +548,11 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 		GameConfig.VIP_MAX_BLOCKS
 	)
 
-	if type(rawCells) ~= "table" or #rawCells == 0 then
+	if type(rawCells) ~= "table" then
+		return GameConfig.PRESET_BLUEPRINTS.StarterBuggy
+	end
+	local rawList = rawCells :: { unknown }
+	if #rawList == 0 then
 		return GameConfig.PRESET_BLUEPRINTS.StarterBuggy
 	end
 
@@ -564,16 +567,18 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	local springCount = 0
 
 	-- Chặn DoS: Chỉ duyệt tối đa MAX_RAW_PAYLOAD_ENTRIES (96) phần tử đầu tiên và lọc NaN nghiêm ngặt!
-	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
+	local inspectCap = math.min(#rawList, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
 	for i = 1, inspectCap do
 		if #clean >= maxBlocks then
 			break
 		end
-		local entry = rawCells[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local rawC = tonumber(entry[1])
-			local rawR = tonumber(entry[2])
-			local rawT = tonumber(entry[3])
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local rawC = tonumber(cell[1])
+				local rawR = tonumber(cell[2])
+				local rawT = tonumber(cell[3])
 			if rawC and rawR and rawT and rawC == rawC and rawR == rawR and rawT == rawT then
 				local col = math.floor(rawC)
 				local row = math.floor(rawR)
@@ -631,6 +636,7 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 						table.insert(clean, { col, row, cType })
 					end
 				end
+			end
 			end
 		end
 	end
@@ -697,12 +703,12 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	return clean
 end
 
-function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any, isOverdrive: boolean?): boolean
+function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unknown, isOverdrive: boolean?): boolean
 	local now = os.clock()
 	if lastSpawnClock[player] and (now - lastSpawnClock[player]) < 1.1 then
 		return false
 	end
-	if not DataManager.GetProfile(player) then
+	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
 		return false
 	end
 	lastSpawnClock[player] = now

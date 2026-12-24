@@ -4,14 +4,19 @@
 -- & Biên lai ProcessReceipt Idempotent.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local DataManager = {}
 
+local IS_STUDIO = RunService:IsStudio()
 local DATASTORE_NAME = "DrawWeldCart_Data_v1"
 local GLOBAL_BEST_DATASTORE_NAME = "DrawWeldCart_GlobalBestM_v1"
 local GLOBAL_SPEEDRUN_DATASTORE_NAME = "DrawWeldCart_GlobalSpeedrun_v1"
+local DATA_SCHEMA_VERSION = 2
+local SESSION_LOCK_TTL_SEC = 300
+local CURRENT_JOB_ID = if #game.JobId > 0 then game.JobId else HttpService:GenerateGUID(false)
 local MAX_SAVED_RECEIPTS = 50
 local BASE_BLUEPRINT_SLOT_COUNT = 3
 local BLUEPRINT_SLOT_COUNT = 4
@@ -85,7 +90,13 @@ export type GlobalSpeedrunEntry = {
 	BestFinishTimeSec: number,
 }
 
+export type SessionLock = {
+	jobId: string,
+	lockedAt: number,
+}
+
 export type EngineerProfile = {
+	SessionLock: SessionLock?,
 	GoldBolts: number,
 	BestMeters: number,
 	BestFinishTimeSec: number,
@@ -122,6 +133,8 @@ export type EngineerProfile = {
 }
 
 local profiles: { [Player]: EngineerProfile } = {}
+local loadingPlayers: { [Player]: boolean } = {}
+local lockOwned: { [Player]: boolean } = {}
 local lastFlushClock: { [Player]: number } = {}
 local pendingSaveScheduled: { [Player]: boolean } = {}
 local lastGlobalSubmitClock: { [Player]: number } = {}
@@ -143,6 +156,7 @@ end
 
 local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 	return {
+		SessionLock = nil,
 		GoldBolts = 65,
 		BestMeters = 0,
 		BestFinishTimeSec = 0,
@@ -179,10 +193,10 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 	}
 end
 
-local function sanitizeFlameSkinsFromStore(rawOwned: any, rawEquipped: any): ({ [string]: boolean }, string)
+local function sanitizeFlameSkinsFromStore(rawOwned: unknown, rawEquipped: unknown): ({ [string]: boolean }, string)
 	local owned: { [string]: boolean } = { ClassicOrange = true }
 	if type(rawOwned) == "table" then
-		for k, v in pairs(rawOwned) do
+		for k, v in pairs(rawOwned :: { [unknown]: unknown }) do
 			if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
 				owned[k] = true
 			end
@@ -195,10 +209,10 @@ local function sanitizeFlameSkinsFromStore(rawOwned: any, rawEquipped: any): ({ 
 	return owned, equipped
 end
 
-local function sanitizePaintThemesFromStore(rawOwned: any, rawEquipped: any): ({ [string]: boolean }, string)
+local function sanitizePaintThemesFromStore(rawOwned: unknown, rawEquipped: unknown): ({ [string]: boolean }, string)
 	local owned: { [string]: boolean } = { DefaultMaterial = true }
 	if type(rawOwned) == "table" then
-		for k, v in pairs(rawOwned) do
+		for k, v in pairs(rawOwned :: { [unknown]: unknown }) do
 			if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
 				owned[k] = true
 			end
@@ -211,13 +225,13 @@ local function sanitizePaintThemesFromStore(rawOwned: any, rawEquipped: any): ({
 	return owned, equipped
 end
 
-local function sanitizeRedeemedCodesFromStore(rawCodes: any): { [string]: boolean }
+local function sanitizeRedeemedCodesFromStore(rawCodes: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawCodes) ~= "table" then
 		return out
 	end
 	local count = 0
-	for k, v in pairs(rawCodes) do
+	for k, v in pairs(rawCodes :: { [unknown]: unknown }) do
 		if count >= MAX_REDEEMED_CODES then
 			break
 		end
@@ -229,13 +243,13 @@ local function sanitizeRedeemedCodesFromStore(rawCodes: any): { [string]: boolea
 	return out
 end
 
-local function sanitizeOnboardingStepsFromStore(rawSteps: any): { [string]: boolean }
+local function sanitizeOnboardingStepsFromStore(rawSteps: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawSteps) ~= "table" then
 		return out
 	end
 	local count = 0
-	for k, v in pairs(rawSteps) do
+	for k, v in pairs(rawSteps :: { [unknown]: unknown }) do
 		if count >= MAX_ONBOARDING_STEPS then
 			break
 		end
@@ -247,12 +261,12 @@ local function sanitizeOnboardingStepsFromStore(rawSteps: any): { [string]: bool
 	return out
 end
 
-local function sanitizeClaimedAchievementsFromStore(rawAch: any): { [string]: boolean }
+local function sanitizeClaimedAchievementsFromStore(rawAch: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawAch) ~= "table" then
 		return out
 	end
-	for k, v in pairs(rawAch) do
+	for k, v in pairs(rawAch :: { [unknown]: unknown }) do
 		if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
 			out[k] = true
 		end
@@ -261,9 +275,9 @@ local function sanitizeClaimedAchievementsFromStore(rawAch: any): { [string]: bo
 end
 
 local function sanitizeDailyQuestStateFromStore(
-	rawDayKey: any,
-	rawProgress: any,
-	rawClaimed: any
+	rawDayKey: unknown,
+	rawProgress: unknown,
+	rawClaimed: unknown
 ): (number, { [string]: number }, { [string]: boolean })
 	local today = getCurrentUtcDayKey()
 	local dayNum = tonumber(rawDayKey)
@@ -272,7 +286,7 @@ local function sanitizeDailyQuestStateFromStore(
 	end
 	local cleanProgress: { [string]: number } = {}
 	if type(rawProgress) == "table" then
-		for k, v in pairs(rawProgress) do
+		for k, v in pairs(rawProgress :: { [unknown]: unknown }) do
 			if type(k) == "string" and VALID_DAILY_QUESTS[k] then
 				local n = tonumber(v)
 				if n and n == n and n >= 0 and n < math.huge then
@@ -283,7 +297,7 @@ local function sanitizeDailyQuestStateFromStore(
 	end
 	local cleanClaimed: { [string]: boolean } = {}
 	if type(rawClaimed) == "table" then
-		for k, v in pairs(rawClaimed) do
+		for k, v in pairs(rawClaimed :: { [unknown]: unknown }) do
 			if type(k) == "string" and VALID_DAILY_QUESTS[k] and v == true then
 				cleanClaimed[k] = true
 			end
@@ -301,7 +315,7 @@ local function ensureDailyQuestDayCurrent(prof: EngineerProfile)
 	end
 end
 
-local function sanitizeWeeklyChallengeFromStore(rawWeekKey: any, rawProgress: any, rawClaimed: any): (number, number, boolean)
+local function sanitizeWeeklyChallengeFromStore(rawWeekKey: unknown, rawProgress: unknown, rawClaimed: unknown): (number, number, boolean)
 	local thisWeek = getCurrentUtcWeekKey()
 	local wNum = tonumber(rawWeekKey)
 	if not wNum or wNum ~= wNum or math.floor(wNum) ~= thisWeek then
@@ -323,28 +337,32 @@ local function ensureWeeklyChallengeCurrent(prof: EngineerProfile)
 	end
 end
 
-local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
+local function sanitizeSavedBlueprintFromStore(raw: unknown): { { number } }
 	local out: { { number } } = {}
 	if type(raw) ~= "table" then
 		return out
 	end
+	local rawList = raw :: { unknown }
 	local occupied: { [string]: boolean } = {}
-	local inspectLimit = math.min(#raw, MAX_RAW_BLUEPRINT_INSPECT)
+	local inspectLimit = math.min(#rawList, MAX_RAW_BLUEPRINT_INSPECT)
 	for i = 1, inspectLimit do
 		if #out >= MAX_STORED_BLUEPRINT_BLOCKS then
 			break
 		end
-		local entry = raw[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local c = tonumber(entry[1])
-			local r = tonumber(entry[2])
-			local t = tonumber(entry[3])
-			if c and r and t and c == c and r == r and t == t then
-				local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
-				local key = tostring(ci) .. "_" .. tostring(ri)
-				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
-					occupied[key] = true
-					table.insert(out, { ci, ri, ti })
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local c = tonumber(cell[1])
+				local r = tonumber(cell[2])
+				local t = tonumber(cell[3])
+				if c and r and t and c == c and r == r and t == t then
+					local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
+					local key = tostring(ci) .. "_" .. tostring(ri)
+					if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
+						occupied[key] = true
+						table.insert(out, { ci, ri, ti })
+					end
 				end
 			end
 		end
@@ -352,13 +370,14 @@ local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
 	return out
 end
 
-local function sanitizeBlueprintSlotsFromStore(rawSlots: any, legacySavedBlueprint: { { number } }): { [number]: { { number } } }
+local function sanitizeBlueprintSlotsFromStore(rawSlots: unknown, legacySavedBlueprint: { { number } }): { [number]: { { number } } }
 	local slots = createEmptyBlueprintSlots()
 	if type(rawSlots) == "table" then
+		local slotsMap = rawSlots :: { [unknown]: unknown }
 		for slotIdx = 1, BLUEPRINT_SLOT_COUNT do
-			local rawSlot = rawSlots[slotIdx]
+			local rawSlot = slotsMap[slotIdx]
 			if rawSlot == nil then
-				rawSlot = rawSlots[tostring(slotIdx)]
+				rawSlot = slotsMap[tostring(slotIdx)]
 			end
 			slots[slotIdx] = sanitizeSavedBlueprintFromStore(rawSlot)
 		end
@@ -406,16 +425,46 @@ end
 function DataManager.LoadPlayer(player: Player): EngineerProfile?
 	local prof = createDefaultProfile(store == nil)
 	local key = "Engineer_" .. tostring(player.UserId)
+	loadingPlayers[player] = true
+	lockOwned[player] = false
 
 	if store then
-		local storeRef = store
+		local storeRef: GlobalDataStore = store
 		for _ = 1, 3 do
-			local ok, saved = pcall(function()
-				return storeRef:GetAsync(key)
+			local rawLoaded: unknown = nil
+			local lockBusy = false
+			local ok = pcall(function()
+				storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+					rawLoaded = nil
+					lockBusy = false
+					local nowSec = os.time()
+					local nextData: { [string]: unknown } = {}
+					if type(oldRaw) == "table" then
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
+							local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
+							if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+								lockBusy = true
+								return nil
+							end
+						end
+						nextData = table.clone(oldTbl)
+						rawLoaded = oldRaw
+					end
+					nextData.SchemaVersion = DATA_SCHEMA_VERSION
+					nextData.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+					return nextData
+				end)
 			end)
-			if ok then
+			if ok and not lockBusy then
 				prof.LoadedFromStore = true
-				if type(saved) == "table" then
+				lockOwned[player] = true
+				prof.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = os.time() }
+				if type(rawLoaded) == "table" then
+					local saved = rawLoaded :: { [string]: unknown }
 					local savedBolts = tonumber(saved.GoldBolts)
 					if savedBolts and savedBolts == savedBolts and savedBolts >= 0 and savedBolts < math.huge then
 						prof.GoldBolts = math.floor(savedBolts)
@@ -501,8 +550,9 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					prof.WeeklyChallengeProgress = wProg
 					prof.WeeklyChallengeClaimed = wClaimed
 					if type(saved.ProcessedReceipts) == "table" then
-						for i = 1, math.min(#saved.ProcessedReceipts, MAX_SAVED_RECEIPTS) do
-							local rId = saved.ProcessedReceipts[i]
+						local savedReceipts = saved.ProcessedReceipts :: { unknown }
+						for i = 1, math.min(#savedReceipts, MAX_SAVED_RECEIPTS) do
+							local rId = savedReceipts[i]
 							if type(rId) == "string" then
 								table.insert(prof.ProcessedReceipts, rId)
 							end
@@ -515,7 +565,33 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 		end
 	end
 
+	loadingPlayers[player] = nil
+
 	if player.Parent ~= Players then
+		if lockOwned[player] and store then
+			local storeRef = store :: GlobalDataStore
+			task.spawn(function()
+				pcall(function()
+					storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+						if type(oldRaw) ~= "table" then
+							return nil
+						end
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							if lockTbl.jobId == CURRENT_JOB_ID then
+								local nextTbl = table.clone(oldTbl)
+								nextTbl.SessionLock = nil
+								return nextTbl
+							end
+						end
+						return nil
+					end)
+				end)
+			end)
+		end
+		lockOwned[player] = nil
 		return nil
 	end
 
@@ -530,17 +606,25 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 	return prof
 end
 
-function DataManager.SavePlayer(player: Player): boolean
+function DataManager.IsLoading(player: Player): boolean
+	return loadingPlayers[player] == true
+end
+
+function DataManager.IsReady(player: Player): boolean
+	return profiles[player] ~= nil and (lockOwned[player] == true or IS_STUDIO)
+end
+
+function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 	local prof = profiles[player]
 	if not prof or not store then
 		return true
 	end
-	if not prof.LoadedFromStore then
-		warn("[DataManager] Bo qua SetAsync cho " .. player.Name .. " vi GetAsync chua thanh cong.")
+	if not prof.LoadedFromStore or not lockOwned[player] then
+		warn("[DataManager] Bo qua UpdateAsync cho " .. player.Name .. " vi chua giu SessionLock.")
 		return false
 	end
 
-	local storeRef = store
+	local storeRef = store :: GlobalDataStore
 	local key = "Engineer_" .. tostring(player.UserId)
 	local cleanSaved = sanitizeSavedBlueprintFromStore(prof.SavedBlueprint)
 	local cleanSlots = sanitizeBlueprintSlotsFromStore(prof.BlueprintSlots, cleanSaved)
@@ -575,7 +659,9 @@ function DataManager.SavePlayer(player: Player): boolean
 	prof.WeeklyChallengeProgress = cleanWeekProg
 	prof.WeeklyChallengeClaimed = cleanWeekClaimed
 
-	local payload = {
+	local payload: { [string]: unknown } = {
+		SchemaVersion = DATA_SCHEMA_VERSION,
+		SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = os.time() },
 		GoldBolts = prof.GoldBolts,
 		BestMeters = prof.BestMeters,
 		BestFinishTimeSec = prof.BestFinishTimeSec,
@@ -607,14 +693,144 @@ function DataManager.SavePlayer(player: Player): boolean
 		WeeklyChallengeClaimed = cleanWeekClaimed,
 		LoginStreakCount = math.max(0, math.floor(prof.LoginStreakCount)),
 		LastLoginClaimDayKey = math.max(0, math.floor(prof.LastLoginClaimDayKey)),
-		ProcessedReceipts = prof.ProcessedReceipts,
+		ProcessedReceipts = table.clone(prof.ProcessedReceipts),
 	}
 
+	local lockStolen = false
 	for _ = 1, 3 do
 		local ok = pcall(function()
-			storeRef:SetAsync(key, payload)
+			storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+				lockStolen = false
+				local nowSec = os.time()
+				local merged = table.clone(payload)
+				if type(oldRaw) == "table" then
+					local oldData = oldRaw :: { [string]: unknown }
+					local oldLock = oldData.SessionLock
+					if type(oldLock) == "table" then
+						local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+						local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
+						local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
+						if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+							lockStolen = true
+							return nil
+						end
+					end
+
+					merged.BestMeters = math.max(prof.BestMeters, math.max(0, math.floor(tonumber(oldData.BestMeters) or 0)))
+					merged.TotalLaunches = math.max(prof.TotalLaunches, math.max(0, math.floor(tonumber(oldData.TotalLaunches) or 0)))
+					merged.TotalRingsCollected = math.min(
+						1000000,
+						math.max(math.floor(prof.TotalRingsCollected), math.max(0, math.floor(tonumber(oldData.TotalRingsCollected) or 0)))
+					)
+					merged.BestOverdriveMeters = math.min(
+						1000,
+						math.max(math.floor(prof.BestOverdriveMeters), math.max(0, math.floor(tonumber(oldData.BestOverdriveMeters) or 0)))
+					)
+					merged.TotalLikesReceived = math.min(
+						1000000,
+						math.max(math.floor(prof.TotalLikesReceived), math.max(0, math.floor(tonumber(oldData.TotalLikesReceived) or 0)))
+					)
+					local oldFinish = tonumber(oldData.BestFinishTimeSec)
+					if oldFinish and oldFinish >= 5 and oldFinish <= 3600 then
+						local roundedOld = math.floor(oldFinish * 100 + 0.5) / 100
+						if prof.BestFinishTimeSec <= 0 or roundedOld < prof.BestFinishTimeSec then
+							merged.BestFinishTimeSec = roundedOld
+						end
+					end
+
+					merged.HasIronFrame = prof.HasIronFrame or (oldData.HasIronFrame == true)
+					merged.HasInkUpgrade = prof.HasInkUpgrade or (oldData.HasInkUpgrade == true)
+					merged.HasTurboNitro = prof.HasTurboNitro or (oldData.HasTurboNitro == true)
+					merged.HasExtraGarageSlot = prof.HasExtraGarageSlot or (oldData.HasExtraGarageSlot == true)
+					merged.HasTitaniumVIP = prof.HasTitaniumVIP or (oldData.HasTitaniumVIP == true)
+					merged.HasDoubleBolts = prof.HasDoubleBolts or (oldData.HasDoubleBolts == true)
+					merged.HasMonsterWheels = prof.HasMonsterWheels or (oldData.HasMonsterWheels == true)
+
+					local mergedFlames = table.clone(cleanOwned)
+					if type(oldData.OwnedFlameSkins) == "table" then
+						for k, v in pairs(oldData.OwnedFlameSkins :: { [unknown]: unknown }) do
+							if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
+								mergedFlames[k] = true
+							end
+						end
+					end
+					merged.OwnedFlameSkins = mergedFlames
+
+					local mergedPaints = table.clone(cleanPaintOwned)
+					if type(oldData.OwnedPaintThemes) == "table" then
+						for k, v in pairs(oldData.OwnedPaintThemes :: { [unknown]: unknown }) do
+							if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
+								mergedPaints[k] = true
+							end
+						end
+					end
+					merged.OwnedPaintThemes = mergedPaints
+
+					local mergedCodes = table.clone(cleanCodes)
+					if type(oldData.RedeemedCodes) == "table" then
+						for k, v in pairs(oldData.RedeemedCodes :: { [unknown]: unknown }) do
+							if type(k) == "string" and #k > 0 and #k <= 32 and v == true then
+								mergedCodes[string.upper(k)] = true
+							end
+						end
+					end
+					merged.RedeemedCodes = mergedCodes
+
+					local mergedSteps = table.clone(cleanOnboarding)
+					if type(oldData.LoggedOnboardingSteps) == "table" then
+						for k, v in pairs(oldData.LoggedOnboardingSteps :: { [unknown]: unknown }) do
+							if type(k) == "string" and #k > 0 and #k <= 48 and v == true then
+								mergedSteps[k] = true
+							end
+						end
+					end
+					merged.LoggedOnboardingSteps = mergedSteps
+
+					local mergedAchs = table.clone(cleanClaimedAch)
+					if type(oldData.ClaimedAchievements) == "table" then
+						for k, v in pairs(oldData.ClaimedAchievements :: { [unknown]: unknown }) do
+							if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
+								mergedAchs[k] = true
+							end
+						end
+					end
+					merged.ClaimedAchievements = mergedAchs
+
+					if type(oldData.ProcessedReceipts) == "table" then
+						local combined: { string } = {}
+						local seen: { [string]: boolean } = {}
+						for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
+							if type(rId) == "string" and not seen[rId] then
+								seen[rId] = true
+								table.insert(combined, rId)
+							end
+						end
+						for _, rId in ipairs(prof.ProcessedReceipts) do
+							if not seen[rId] then
+								seen[rId] = true
+								table.insert(combined, rId)
+							end
+						end
+						while #combined > MAX_SAVED_RECEIPTS do
+							table.remove(combined, 1)
+						end
+						merged.ProcessedReceipts = combined
+					end
+				end
+				merged.SchemaVersion = DATA_SCHEMA_VERSION
+				merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+				return merged
+			end)
 		end)
+		if lockStolen then
+			lockOwned[player] = false
+			return false
+		end
 		if ok then
+			if releaseLock == true then
+				lockOwned[player] = false
+				prof.SessionLock = nil
+			end
 			lastFlushClock[player] = os.clock()
 			return true
 		end
@@ -631,7 +847,7 @@ function DataManager.RequestSavePlayer(player: Player)
 	local last = lastFlushClock[player] or 0
 	if (now - last) >= MIN_DATASTORE_FLUSH_INTERVAL then
 		lastFlushClock[player] = now
-		task.spawn(DataManager.SavePlayer, player)
+		task.spawn(DataManager.SavePlayer, player, false)
 		return
 	end
 	if pendingSaveScheduled[player] then
@@ -643,7 +859,7 @@ function DataManager.RequestSavePlayer(player: Player)
 		pendingSaveScheduled[player] = nil
 		if profiles[player] then
 			lastFlushClock[player] = os.clock()
-			DataManager.SavePlayer(player)
+			DataManager.SavePlayer(player, false)
 		end
 	end)
 end
@@ -675,7 +891,7 @@ function DataManager.GetUnlockedSlotCount(player: Player): number
 	return BASE_BLUEPRINT_SLOT_COUNT
 end
 
-function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: any): (boolean, { { number } }?)
+function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: unknown): (boolean, { { number } }?)
 	local prof = profiles[player]
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
 	if not prof or slotIndex < 1 or slotIndex > maxUnlocked or math.floor(slotIndex) ~= slotIndex then
@@ -1170,7 +1386,7 @@ end
 
 function DataManager.SubmitGlobalBestMeters(player: Player, meters: number, forceImmediate: boolean?)
 	local gStore = globalBestStore
-	if not gStore or meters ~= meters or meters < 10 or meters >= math.huge then
+	if not gStore or not DataManager.IsReady(player) or meters ~= meters or meters < 10 or meters >= math.huge then
 		return
 	end
 	local floored = math.floor(meters)
@@ -1199,7 +1415,10 @@ function DataManager.SubmitGlobalBestMeters(player: Player, meters: number, forc
 	local key = tostring(player.UserId)
 	task.spawn(function()
 		local ok = pcall(function()
-			gStore:SetAsync(key, floored)
+			gStore:UpdateAsync(key, function(oldVal: number?): (number, { number }?, {}?)
+				local prevNum = if type(oldVal) == "number" then oldVal else 0
+				return math.max(prevNum, floored), nil, nil
+			end)
 		end)
 		if not ok and lastGlobalSubmittedMeters[player] == floored then
 			lastGlobalSubmittedMeters[player] = prevVal
@@ -1210,7 +1429,7 @@ end
 -- Lưu thời gian Speedrun 1,000M dưới dạng centi-giây (số nguyên dương 500..360000) để OrderedDataStore xếp hạng chính xác!
 function DataManager.SubmitGlobalSpeedrunTime(player: Player, elapsedSec: number, forceImmediate: boolean?)
 	local sStore = globalSpeedrunStore
-	if not sStore or elapsedSec ~= elapsedSec or elapsedSec < 5 or elapsedSec > 3600 then
+	if not sStore or not DataManager.IsReady(player) or elapsedSec ~= elapsedSec or elapsedSec < 5 or elapsedSec > 3600 then
 		return
 	end
 	local centi = math.clamp(math.floor(elapsedSec * 100 + 0.5), 500, 360000)
@@ -1239,7 +1458,12 @@ function DataManager.SubmitGlobalSpeedrunTime(player: Player, elapsedSec: number
 	local key = tostring(player.UserId)
 	task.spawn(function()
 		local ok = pcall(function()
-			sStore:SetAsync(key, centi)
+			sStore:UpdateAsync(key, function(oldVal: number?): (number, { number }?, {}?)
+				if type(oldVal) == "number" and oldVal >= 500 and oldVal < centi then
+					return oldVal, nil, nil
+				end
+				return centi, nil, nil
+			end)
 		end)
 		if not ok and lastGlobalSpeedrunCenti[player] == centi then
 			lastGlobalSpeedrunCenti[player] = prevBestCenti
@@ -1368,8 +1592,10 @@ function DataManager.CleanupPlayer(player: Player)
 	if prof and prof.BestFinishTimeSec >= 5 then
 		DataManager.SubmitGlobalSpeedrunTime(player, prof.BestFinishTimeSec, true)
 	end
-	DataManager.SavePlayer(player)
+	DataManager.SavePlayer(player, true)
 	profiles[player] = nil
+	loadingPlayers[player] = nil
+	lockOwned[player] = nil
 	lastFlushClock[player] = nil
 	pendingSaveScheduled[player] = nil
 	lastGlobalSubmitClock[player] = nil
@@ -1385,7 +1611,7 @@ function DataManager.Init()
 		while true do
 			task.wait(120)
 			for _, plr in ipairs(Players:GetPlayers()) do
-				task.spawn(DataManager.SavePlayer, plr)
+				task.spawn(DataManager.SavePlayer, plr, false)
 			end
 		end
 	end)
@@ -1404,7 +1630,7 @@ function DataManager.Init()
 						DataManager.SubmitGlobalSpeedrunTime(plr, prof.BestFinishTimeSec, true)
 					end
 				end
-				DataManager.SavePlayer(plr)
+				DataManager.SavePlayer(plr, true)
 				remaining -= 1
 			end)
 		end

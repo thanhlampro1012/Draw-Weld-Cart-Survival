@@ -158,6 +158,8 @@ GameConfig.BIOMES = {
 	{ StartM = 800, EndM = 1000, Title = "Khu 5: Nước Rút Đài Vinh Quang 1000M" },
 }
 
+GameConfig.STARTING_BOLTS = 65
+
 -- 6. Ba Mẫu Bản Vẽ Có Sẵn (Tất cả đạt chuẩn F2P <= 18 khối để Tân Thủ bấm 1 chạm Phóng Xe Ngay!)
 GameConfig.PRESET_BLUEPRINTS = {
 	StarterBuggy = {
@@ -185,7 +187,7 @@ GameConfig.PRESET_BLUEPRINTS = {
 		{ 2, 3, 7 }, { 3, 3, 1 }, { 4, 3, 8 }, { 6, 3, 2 }, { 8, 3, 8 }, { 9, 3, 1 }, { 10, 3, 4 },
 		{ 5, 4, 5 }, { 7, 4, 5 }, { 10, 4, 4 },
 	},
-}
+} :: { [string]: { { number } } }
 
 -- 7. Cửa Hàng Nâng Cấp Vĩnh Viễn Bằng Ốc Vít Vàng (F2P Progression Loop)
 export type ShopUpgradeSpec = {
@@ -581,7 +583,7 @@ function GameConfig.EncodeBlueprintCode(cells: { { number } }): string
 			end
 		end
 	end
-	table.sort(clean, function(a, b)
+	table.sort(clean, function(a: { number }, b: { number }): boolean
 		if a[1] ~= b[1] then
 			return a[1] < b[1]
 		end

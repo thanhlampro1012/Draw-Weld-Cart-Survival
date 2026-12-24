@@ -139,7 +139,7 @@ def main() -> int:
     print(f"[OK] Switched MonetizationConfig.luau & DataManager.luau to {mode_label}.")
 
     if not args.skip_build:
-        proc = subprocess.run([sys.executable, os.path.join("tools", "build_release.py")], cwd=ROOT)
+        proc = subprocess.run([sys.executable, "-X", "utf8", os.path.join("tools", "build_release.py")], cwd=ROOT)
         if proc.returncode != 0:
             return proc.returncode
     return 0

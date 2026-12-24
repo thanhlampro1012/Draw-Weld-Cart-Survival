@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json, os, re, sys
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,6 +47,10 @@ def extract_xml_scripts(path: str):
     return found
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--release", action="store_true", help="Enforce LIVE release gate")
+    args = parser.parse_args()
+
     errors = []
     for rel in ["default.project.json", "sourcemap.json", ".luaurc", ".vscode/settings.json", ".vscode/tasks.json"]:
         p = os.path.join(ROOT, rel)
@@ -56,6 +61,8 @@ def main() -> int:
                 json.load(open(p, "r", encoding="utf-8"))
             except Exception as e:
                 errors.append(f"Invalid JSON {rel}: {e}")
+    if not os.path.exists(os.path.join(ROOT, "QA_RELEASE_CHECKLIST.md")):
+        errors.append("Missing QA_RELEASE_CHECKLIST.md")
 
     remotes_code = open(os.path.join(ROOT, "src", "shared", "RemotesInit.luau"), "r", encoding="utf-8").read()
     declared_remotes = set(re.findall(r'"([A-Za-z0-9_]+)"', remotes_code.split("local REMOTE_NAMES")[1].split("}")[0]))
@@ -115,6 +122,14 @@ def main() -> int:
                     errors.append(f"{rel}: Undeclared RemoteEvent '{m}'")
                 else:
                     remote_use_counts[m] += 1
+            if re.search(r":\s*any\b", cleaned):
+                errors.append(f"{rel}: Forbidden `: any` type annotation found")
+            if re.search(r":\s*AwardBadge\s*\(", cleaned):
+                errors.append(f"{rel}: Deprecated :AwardBadge() - use :AwardBadgeAsync()")
+            if re.search(r":\s*IsFriendsWith\s*\(", cleaned):
+                errors.append(f"{rel}: Deprecated :IsFriendsWith() - use :IsFriendsWithAsync()")
+            if re.search(r":\s*SetAsync\s*\(", cleaned):
+                errors.append(f"{rel}: Forbidden SetAsync() - use UpdateAsync()")
 
     for rem, cnt in sorted(remote_use_counts.items()):
         if cnt < 2:
@@ -147,6 +162,9 @@ def main() -> int:
             errors.append(f"GameConfig.{preset_name}: Invalid component counts (S={seats}, W={wheels}, T={thrusters}, G={wings}, M={magnets}, B={bumpers}, Sp={springs})")
 
     dm_code = expected_scripts.get(("ModuleScript", "DataManager"), "")
+    for req_tok in ("SessionLock", "IsReady", "IsLoading", "UpdateAsync", "ProcessedReceipts", "BindToClose"):
+        if req_tok not in dm_code:
+            errors.append(f"DataManager: Missing required durability guard '{req_tok}'")
     for gc_list_name, dm_map_name in (
         ("DAILY_QUEST_ORDER", "VALID_DAILY_QUESTS"),
         ("ACHIEVEMENT_ORDER", "VALID_ACHIEVEMENTS"),
@@ -238,6 +256,97 @@ def main() -> int:
         for e in errors:
             print(" -", e)
         return 1
+
+    # External Roblox toolchain checks (Selene, Rojo, luau-lsp)
+    env = os.environ.copy()
+    env["PATH"] = f"{Path.home() / '.rokit' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+
+    selene = shutil.which("selene", path=env["PATH"])
+    if selene:
+        r = subprocess.run([selene, "src"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            print(f"[VERIFY FAILED] Selene:\n{r.stdout}\n{r.stderr}")
+            return 1
+        print("[PASS] Selene lint (0 errors, 0 warnings)")
+    elif args.release:
+        print("[VERIFY FAILED] RELEASE GATE BLOCKED: selene not found in PATH")
+        return 1
+
+    rojo = shutil.which("rojo", path=env["PATH"])
+    if rojo:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_rbxl = Path(tmp) / "check.rbxl"
+            r = subprocess.run(
+                [rojo, "build", "default.project.json", "-o", str(out_rbxl)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if r.returncode != 0 or not out_rbxl.exists():
+                print(f"[VERIFY FAILED] Rojo build:\n{r.stdout}\n{r.stderr}")
+                return 1
+        print("[PASS] Rojo build verified")
+    elif args.release:
+        print("[VERIFY FAILED] RELEASE GATE BLOCKED: rojo not found in PATH")
+        return 1
+
+    lsp = env.get("LUAU_LSP_BIN")
+    if not (lsp and Path(lsp).exists()):
+        lsp = shutil.which("luau-lsp", path=env["PATH"])
+    defs = env.get("LUAU_DEFS")
+    if lsp and defs and Path(defs).exists():
+        r = subprocess.run(
+            [lsp, "analyze", "--platform=roblox", f"--definitions={defs}", "--sourcemap=sourcemap.json", "src"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        out = (r.stdout or "") + (r.stderr or "")
+        errs = [
+            ln
+            for ln in out.splitlines()
+            if re.search(r"TypeError|SyntaxError|DeprecatedApi|UnknownGlobal|Sourcemap parsing failed", ln)
+        ]
+        if errs:
+            print("[VERIFY FAILED] luau-lsp errors:\n" + "\n".join(errs[:40]))
+            return 1
+        print("[PASS] Extra: luau-lsp strict type check (0 errors, sourcemap synced)")
+    elif args.release:
+        print("[VERIFY FAILED] RELEASE GATE BLOCKED: luau-lsp/LUAU_DEFS not found")
+        return 1
+    else:
+        print("[SKIP] Extra: luau-lsp (set LUAU_LSP_BIN & LUAU_DEFS)")
+
+    # Release readiness & --release gate
+    mon_clean = strip_comments_strings(mon_code)
+    zero_ids = len(re.findall(r"\bId\s*=\s*0\b", mon_clean))
+    studio_free = bool(re.search(r"DEV_FREE_TEST_IN_STUDIO\s*=\s*true\b", mon_clean))
+    ds_match = re.search(r'local\s+DATASTORE_NAME\s*=\s*"([^"]+)"', dm_code)
+    ds_name = ds_match.group(1) if ds_match else "unknown"
+
+    if args.release:
+        rel_errs = []
+        if zero_ids > 0:
+            rel_errs.append(f"{zero_ids} monetization Id entries are still 0 in MonetizationConfig.luau")
+        if studio_free:
+            rel_errs.append("DEV_FREE_TEST_IN_STUDIO must be false for LIVE publish")
+        if ds_name == "DrawWeldCart_Data_v1":
+            rel_errs.append("DATASTORE_NAME must switch off DrawWeldCart_Data_v1 (use tools/switch_live.py)")
+        if rel_errs:
+            for re_msg in rel_errs:
+                print(f"[FAIL] RELEASE GATE BLOCKED: {re_msg}")
+            return 1
+        print(f"[PASS] LIVE Release Gate verified (DATASTORE_NAME={ds_name})")
+    else:
+        print(
+            f"[INFO] Release readiness: {zero_ids} unset monetization Ids, "
+            f"DATASTORE_NAME={ds_name}, DEV_FREE_TEST_IN_STUDIO={studio_free}"
+        )
+
     print(f"[VERIFY PASSED] {luau_count} Luau strict modules, {len(declared_remotes)} RemoteEvents, {xml_count} Roblox XML packages OK!")
     return 0
 

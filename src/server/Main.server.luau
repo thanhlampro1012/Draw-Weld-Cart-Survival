@@ -10,12 +10,11 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
-local ServerFolder = script.Parent :: Instance
-local CanyonTrackBuilder = require(ServerFolder:WaitForChild("CanyonTrackBuilder"))
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
-local AnalyticsTracker = require(ServerFolder:WaitForChild("AnalyticsTracker"))
-local CartBuilderService = require(ServerFolder:WaitForChild("CartBuilderService"))
-local MonetizationService = require(ServerFolder:WaitForChild("MonetizationService"))
+local CanyonTrackBuilder = require(script.Parent:WaitForChild("CanyonTrackBuilder"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local CartBuilderService = require(script.Parent:WaitForChild("CartBuilderService"))
+local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 
 -- 1. Dựng Thung Lũng 1,000M & Khởi tạo toàn bộ dịch vụ
 RemotesInit.GetFolder()
@@ -28,11 +27,12 @@ local lastSlotSaveClock: { [Player]: number } = {}
 local lastCopyTopClock: { [Player]: number } = {}
 local lastLangSwitchClock: { [Player]: number } = {}
 
-local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { number } }
+local function sanitizeSlotCellsForPlayer(player: Player, rawCells: unknown): { { number } }
 	local out: { { number } } = {}
 	if type(rawCells) ~= "table" then
 		return out
 	end
+	local rawList = rawCells :: { unknown }
 	local maxBlocks = DataManager.GetMaxBlocksForPlayer(
 		player,
 		GameConfig.BASE_MAX_BLOCKS,
@@ -48,16 +48,18 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 	local bumperCount = 0
 	local springCount = 0
 
-	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
+	local inspectCap = math.min(#rawList, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
 	for i = 1, inspectCap do
 		if #out >= maxBlocks then
 			break
 		end
-		local entry = rawCells[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local rawC = tonumber(entry[1])
-			local rawR = tonumber(entry[2])
-			local rawT = tonumber(entry[3])
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local rawC = tonumber(cell[1])
+				local rawR = tonumber(cell[2])
+				local rawT = tonumber(cell[3])
 			if rawC and rawR and rawT and rawC == rawC and rawR == rawR and rawT == rawT then
 				local col = math.floor(rawC)
 				local row = math.floor(rawR)
@@ -115,12 +117,13 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 					end
 				end
 			end
+			end
 		end
 	end
 	return out
 end
 
-RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(player: Player, slotIndex: any, rawCells: any)
+RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(player: Player, slotIndex: unknown, rawCells: unknown)
 	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	local now = os.clock()
 	if lastSlotSaveClock[player] and (now - lastSlotSaveClock[player]) < GameConfig.BLUEPRINT_SLOT_SAVE_COOLDOWN_SEC then
@@ -143,7 +146,7 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	if slotIdx < 1 or slotIdx > GameConfig.BLUEPRINT_SLOT_COUNT then
 		return
 	end
-	if not DataManager.GetProfile(player) then
+	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
 		return
 	end
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
@@ -239,7 +242,7 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 		[GameConfig.CELL_TYPES.Frame] = 8,
 	}
 	local prioritized: { { number } } = {}
-	for _, cell in ipairs(bestBlueprint) do
+	for _, cell in ipairs(bestBlueprint :: { { number } }) do
 		if type(cell) == "table" and #cell >= 3 then
 			table.insert(prioritized, cell)
 		end
@@ -264,7 +267,7 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 	RemotesInit.GetEvent("CopyRoomTopRequest"):FireClient(player, bestPlr.DisplayName, math.floor(bestMeters), shareCode)
 end)
 
-RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: any, overdriveFlag: any)
+RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: unknown, overdriveFlag: unknown)
 	if blueprintCells ~= nil and type(blueprintCells) ~= "table" then
 		return
 	end
@@ -274,7 +277,7 @@ RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(pla
 	end
 end)
 
-RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: Player, cmd: any, flag: any)
+RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: Player, cmd: unknown, flag: unknown)
 	if typeof(cmd) ~= "string" or #cmd == 0 or #cmd > 32 then
 		return
 	end
@@ -422,7 +425,7 @@ local function refreshWorkshopLeaderboard()
 			})
 		end
 	end
-	table.sort(ranked, function(x, y)
+	table.sort(ranked, function(x: RankedEntry, y: RankedEntry): boolean
 		local a, b = x.Row, y.Row
 		if a.BestMeters ~= b.BestMeters then
 			return a.BestMeters > b.BestMeters
@@ -633,7 +636,7 @@ local function refreshGlobalLeaderboard()
 				})
 			end
 		end
-		table.sort(displayRows, function(a, b)
+		table.sort(displayRows, function(a: CanyonTrackBuilder.GlobalLeaderboardRowEntry, b: CanyonTrackBuilder.GlobalLeaderboardRowEntry): boolean
 			if a.BestMeters ~= b.BestMeters then
 				return a.BestMeters > b.BestMeters
 			end
@@ -660,7 +663,7 @@ local function refreshGlobalLeaderboard()
 				})
 			end
 		end
-		table.sort(speedRows, function(a, b)
+		table.sort(speedRows, function(a: CanyonTrackBuilder.GlobalSpeedrunRowEntry, b: CanyonTrackBuilder.GlobalSpeedrunRowEntry): boolean
 			if a.BestFinishTimeSec ~= b.BestFinishTimeSec then
 				return a.BestFinishTimeSec < b.BestFinishTimeSec
 			end

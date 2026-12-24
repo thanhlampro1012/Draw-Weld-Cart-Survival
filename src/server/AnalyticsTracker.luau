@@ -4,8 +4,7 @@
 
 local RunService = game:GetService("RunService")
 
-local ServerFolder = script.Parent :: Instance
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
 
 local AnalyticsTracker = {}
 

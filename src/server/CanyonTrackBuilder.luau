@@ -45,7 +45,20 @@ export type ChampionShowcaseInfo = {
 
 local lastChampionShowcaseDigest = ""
 
-local function makePart(props: { [string]: any }): Part
+type PartProps = {
+	Name: string?,
+	Anchored: boolean?,
+	CanCollide: boolean?,
+	Material: Enum.Material?,
+	Color: Color3?,
+	Size: Vector3?,
+	CFrame: CFrame?,
+	Position: Vector3?,
+	Transparency: number?,
+	Parent: Instance?,
+}
+
+local function makePart(props: PartProps): Part
 	local p = Instance.new("Part")
 	p.Anchored = if props.Anchored ~= nil then props.Anchored else true
 	p.CanCollide = if props.CanCollide ~= nil then props.CanCollide else true

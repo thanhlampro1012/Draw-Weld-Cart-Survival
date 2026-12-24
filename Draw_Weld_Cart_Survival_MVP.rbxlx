@@ -170,6 +170,8 @@ GameConfig.BIOMES = {
 	{ StartM = 800, EndM = 1000, Title = "Khu 5: Nước Rút Đài Vinh Quang 1000M" },
 }
 
+GameConfig.STARTING_BOLTS = 65
+
 -- 6. Ba Mẫu Bản Vẽ Có Sẵn (Tất cả đạt chuẩn F2P <= 18 khối để Tân Thủ bấm 1 chạm Phóng Xe Ngay!)
 GameConfig.PRESET_BLUEPRINTS = {
 	StarterBuggy = {
@@ -197,7 +199,7 @@ GameConfig.PRESET_BLUEPRINTS = {
 		{ 2, 3, 7 }, { 3, 3, 1 }, { 4, 3, 8 }, { 6, 3, 2 }, { 8, 3, 8 }, { 9, 3, 1 }, { 10, 3, 4 },
 		{ 5, 4, 5 }, { 7, 4, 5 }, { 10, 4, 4 },
 	},
-}
+} :: { [string]: { { number } } }
 
 -- 7. Cửa Hàng Nâng Cấp Vĩnh Viễn Bằng Ốc Vít Vàng (F2P Progression Loop)
 export type ShopUpgradeSpec = {
@@ -593,7 +595,7 @@ function GameConfig.EncodeBlueprintCode(cells: { { number } }): string
 			end
 		end
 	end
-	table.sort(clean, function(a, b)
+	table.sort(clean, function(a: { number }, b: { number }): boolean
 		if a[1] ~= b[1] then
 			return a[1] < b[1]
 		end
@@ -928,7 +930,7 @@ function Localization.GetClientLang(localPlayer: Player): LangCode
 	return Localization.GetPlayerLang(localPlayer)
 end
 
-function Localization.SetPlayerLang(player: Player, rawLang: any): LangCode?
+function Localization.SetPlayerLang(player: Player, rawLang: unknown): LangCode?
 	if rawLang == "vi" or rawLang == "en" then
 		player:SetAttribute("PreferredLang", rawLang)
 		return rawLang
@@ -1062,6 +1064,20 @@ local MonetizationConfig = {}
 
 MonetizationConfig.DEV_FREE_TEST_IN_STUDIO = true
 
+export type GamepassSpec = {
+	Id: number,
+	DisplayName: string,
+	PriceRobux: number,
+	Description: string,
+}
+
+export type ProductSpec = {
+	Id: number,
+	DisplayName: string,
+	PriceRobux: number,
+	RewardAction: string,
+}
+
 MonetizationConfig.GAMEPASSES = {
 	TitaniumBlueprintVIP = {
 		Id = 0,
@@ -1081,7 +1097,7 @@ MonetizationConfig.GAMEPASSES = {
 		PriceRobux = 99,
 		Description = "Bánh xe bạn vẽ tự nâng cấp lên lốp Monster lớn bám dốc cực khỏe",
 	},
-}
+} :: { [string]: GamepassSpec }
 
 MonetizationConfig.PRODUCTS = {
 	MidRunFullRepairNitro = {
@@ -1102,7 +1118,7 @@ MonetizationConfig.PRODUCTS = {
 		PriceRobux = 89,
 		RewardAction = "Grant300Bolts",
 	},
-}
+} :: { [string]: ProductSpec }
 
 return MonetizationConfig
 ]]></string>
@@ -1205,8 +1221,7 @@ return RemotesInit
 
 local RunService = game:GetService("RunService")
 
-local ServerFolder = script.Parent :: Instance
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
 
 local AnalyticsTracker = {}
 
@@ -1382,7 +1397,20 @@ export type ChampionShowcaseInfo = {
 
 local lastChampionShowcaseDigest = ""
 
-local function makePart(props: { [string]: any }): Part
+type PartProps = {
+	Name: string?,
+	Anchored: boolean?,
+	CanCollide: boolean?,
+	Material: Enum.Material?,
+	Color: Color3?,
+	Size: Vector3?,
+	CFrame: CFrame?,
+	Position: Vector3?,
+	Transparency: number?,
+	Parent: Instance?,
+}
+
+local function makePart(props: PartProps): Part
 	local p = Instance.new("Part")
 	p.Anchored = if props.Anchored ~= nil then props.Anchored else true
 	p.CanCollide = if props.CanCollide ~= nil then props.CanCollide else true
@@ -2983,9 +3011,8 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
-local ServerFolder = script.Parent :: Instance
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
-local AnalyticsTracker = require(ServerFolder:WaitForChild("AnalyticsTracker"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
 
 local CartBuilderService = {}
 
@@ -3486,7 +3513,7 @@ local function emitFinishFireworks(originPos: Vector3)
 	end
 end
 
-local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
+local function sanitizeBlueprint(player: Player, rawCells: unknown): { { number } }
 	local maxBlocks = DataManager.GetMaxBlocksForPlayer(
 		player,
 		GameConfig.BASE_MAX_BLOCKS,
@@ -3494,7 +3521,11 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 		GameConfig.VIP_MAX_BLOCKS
 	)
 
-	if type(rawCells) ~= "table" or #rawCells == 0 then
+	if type(rawCells) ~= "table" then
+		return GameConfig.PRESET_BLUEPRINTS.StarterBuggy
+	end
+	local rawList = rawCells :: { unknown }
+	if #rawList == 0 then
 		return GameConfig.PRESET_BLUEPRINTS.StarterBuggy
 	end
 
@@ -3509,16 +3540,18 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	local springCount = 0
 
 	-- Chặn DoS: Chỉ duyệt tối đa MAX_RAW_PAYLOAD_ENTRIES (96) phần tử đầu tiên và lọc NaN nghiêm ngặt!
-	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
+	local inspectCap = math.min(#rawList, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
 	for i = 1, inspectCap do
 		if #clean >= maxBlocks then
 			break
 		end
-		local entry = rawCells[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local rawC = tonumber(entry[1])
-			local rawR = tonumber(entry[2])
-			local rawT = tonumber(entry[3])
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local rawC = tonumber(cell[1])
+				local rawR = tonumber(cell[2])
+				local rawT = tonumber(cell[3])
 			if rawC and rawR and rawT and rawC == rawC and rawR == rawR and rawT == rawT then
 				local col = math.floor(rawC)
 				local row = math.floor(rawR)
@@ -3576,6 +3609,7 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 						table.insert(clean, { col, row, cType })
 					end
 				end
+			end
 			end
 		end
 	end
@@ -3642,12 +3676,12 @@ local function sanitizeBlueprint(player: Player, rawCells: any): { { number } }
 	return clean
 end
 
-function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: any, isOverdrive: boolean?): boolean
+function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unknown, isOverdrive: boolean?): boolean
 	local now = os.clock()
 	if lastSpawnClock[player] and (now - lastSpawnClock[player]) < 1.1 then
 		return false
 	end
-	if not DataManager.GetProfile(player) then
+	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
 		return false
 	end
 	lastSpawnClock[player] = now
@@ -5309,14 +5343,19 @@ return CartBuilderService
 -- & Biên lai ProcessReceipt Idempotent.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local DataManager = {}
 
+local IS_STUDIO = RunService:IsStudio()
 local DATASTORE_NAME = "DrawWeldCart_Data_v1"
 local GLOBAL_BEST_DATASTORE_NAME = "DrawWeldCart_GlobalBestM_v1"
 local GLOBAL_SPEEDRUN_DATASTORE_NAME = "DrawWeldCart_GlobalSpeedrun_v1"
+local DATA_SCHEMA_VERSION = 2
+local SESSION_LOCK_TTL_SEC = 300
+local CURRENT_JOB_ID = if #game.JobId > 0 then game.JobId else HttpService:GenerateGUID(false)
 local MAX_SAVED_RECEIPTS = 50
 local BASE_BLUEPRINT_SLOT_COUNT = 3
 local BLUEPRINT_SLOT_COUNT = 4
@@ -5390,7 +5429,13 @@ export type GlobalSpeedrunEntry = {
 	BestFinishTimeSec: number,
 }
 
+export type SessionLock = {
+	jobId: string,
+	lockedAt: number,
+}
+
 export type EngineerProfile = {
+	SessionLock: SessionLock?,
 	GoldBolts: number,
 	BestMeters: number,
 	BestFinishTimeSec: number,
@@ -5427,6 +5472,8 @@ export type EngineerProfile = {
 }
 
 local profiles: { [Player]: EngineerProfile } = {}
+local loadingPlayers: { [Player]: boolean } = {}
+local lockOwned: { [Player]: boolean } = {}
 local lastFlushClock: { [Player]: number } = {}
 local pendingSaveScheduled: { [Player]: boolean } = {}
 local lastGlobalSubmitClock: { [Player]: number } = {}
@@ -5448,6 +5495,7 @@ end
 
 local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 	return {
+		SessionLock = nil,
 		GoldBolts = 65,
 		BestMeters = 0,
 		BestFinishTimeSec = 0,
@@ -5484,10 +5532,10 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 	}
 end
 
-local function sanitizeFlameSkinsFromStore(rawOwned: any, rawEquipped: any): ({ [string]: boolean }, string)
+local function sanitizeFlameSkinsFromStore(rawOwned: unknown, rawEquipped: unknown): ({ [string]: boolean }, string)
 	local owned: { [string]: boolean } = { ClassicOrange = true }
 	if type(rawOwned) == "table" then
-		for k, v in pairs(rawOwned) do
+		for k, v in pairs(rawOwned :: { [unknown]: unknown }) do
 			if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
 				owned[k] = true
 			end
@@ -5500,10 +5548,10 @@ local function sanitizeFlameSkinsFromStore(rawOwned: any, rawEquipped: any): ({ 
 	return owned, equipped
 end
 
-local function sanitizePaintThemesFromStore(rawOwned: any, rawEquipped: any): ({ [string]: boolean }, string)
+local function sanitizePaintThemesFromStore(rawOwned: unknown, rawEquipped: unknown): ({ [string]: boolean }, string)
 	local owned: { [string]: boolean } = { DefaultMaterial = true }
 	if type(rawOwned) == "table" then
-		for k, v in pairs(rawOwned) do
+		for k, v in pairs(rawOwned :: { [unknown]: unknown }) do
 			if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
 				owned[k] = true
 			end
@@ -5516,13 +5564,13 @@ local function sanitizePaintThemesFromStore(rawOwned: any, rawEquipped: any): ({
 	return owned, equipped
 end
 
-local function sanitizeRedeemedCodesFromStore(rawCodes: any): { [string]: boolean }
+local function sanitizeRedeemedCodesFromStore(rawCodes: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawCodes) ~= "table" then
 		return out
 	end
 	local count = 0
-	for k, v in pairs(rawCodes) do
+	for k, v in pairs(rawCodes :: { [unknown]: unknown }) do
 		if count >= MAX_REDEEMED_CODES then
 			break
 		end
@@ -5534,13 +5582,13 @@ local function sanitizeRedeemedCodesFromStore(rawCodes: any): { [string]: boolea
 	return out
 end
 
-local function sanitizeOnboardingStepsFromStore(rawSteps: any): { [string]: boolean }
+local function sanitizeOnboardingStepsFromStore(rawSteps: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawSteps) ~= "table" then
 		return out
 	end
 	local count = 0
-	for k, v in pairs(rawSteps) do
+	for k, v in pairs(rawSteps :: { [unknown]: unknown }) do
 		if count >= MAX_ONBOARDING_STEPS then
 			break
 		end
@@ -5552,12 +5600,12 @@ local function sanitizeOnboardingStepsFromStore(rawSteps: any): { [string]: bool
 	return out
 end
 
-local function sanitizeClaimedAchievementsFromStore(rawAch: any): { [string]: boolean }
+local function sanitizeClaimedAchievementsFromStore(rawAch: unknown): { [string]: boolean }
 	local out: { [string]: boolean } = {}
 	if type(rawAch) ~= "table" then
 		return out
 	end
-	for k, v in pairs(rawAch) do
+	for k, v in pairs(rawAch :: { [unknown]: unknown }) do
 		if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
 			out[k] = true
 		end
@@ -5566,9 +5614,9 @@ local function sanitizeClaimedAchievementsFromStore(rawAch: any): { [string]: bo
 end
 
 local function sanitizeDailyQuestStateFromStore(
-	rawDayKey: any,
-	rawProgress: any,
-	rawClaimed: any
+	rawDayKey: unknown,
+	rawProgress: unknown,
+	rawClaimed: unknown
 ): (number, { [string]: number }, { [string]: boolean })
 	local today = getCurrentUtcDayKey()
 	local dayNum = tonumber(rawDayKey)
@@ -5577,7 +5625,7 @@ local function sanitizeDailyQuestStateFromStore(
 	end
 	local cleanProgress: { [string]: number } = {}
 	if type(rawProgress) == "table" then
-		for k, v in pairs(rawProgress) do
+		for k, v in pairs(rawProgress :: { [unknown]: unknown }) do
 			if type(k) == "string" and VALID_DAILY_QUESTS[k] then
 				local n = tonumber(v)
 				if n and n == n and n >= 0 and n < math.huge then
@@ -5588,7 +5636,7 @@ local function sanitizeDailyQuestStateFromStore(
 	end
 	local cleanClaimed: { [string]: boolean } = {}
 	if type(rawClaimed) == "table" then
-		for k, v in pairs(rawClaimed) do
+		for k, v in pairs(rawClaimed :: { [unknown]: unknown }) do
 			if type(k) == "string" and VALID_DAILY_QUESTS[k] and v == true then
 				cleanClaimed[k] = true
 			end
@@ -5606,7 +5654,7 @@ local function ensureDailyQuestDayCurrent(prof: EngineerProfile)
 	end
 end
 
-local function sanitizeWeeklyChallengeFromStore(rawWeekKey: any, rawProgress: any, rawClaimed: any): (number, number, boolean)
+local function sanitizeWeeklyChallengeFromStore(rawWeekKey: unknown, rawProgress: unknown, rawClaimed: unknown): (number, number, boolean)
 	local thisWeek = getCurrentUtcWeekKey()
 	local wNum = tonumber(rawWeekKey)
 	if not wNum or wNum ~= wNum or math.floor(wNum) ~= thisWeek then
@@ -5628,28 +5676,32 @@ local function ensureWeeklyChallengeCurrent(prof: EngineerProfile)
 	end
 end
 
-local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
+local function sanitizeSavedBlueprintFromStore(raw: unknown): { { number } }
 	local out: { { number } } = {}
 	if type(raw) ~= "table" then
 		return out
 	end
+	local rawList = raw :: { unknown }
 	local occupied: { [string]: boolean } = {}
-	local inspectLimit = math.min(#raw, MAX_RAW_BLUEPRINT_INSPECT)
+	local inspectLimit = math.min(#rawList, MAX_RAW_BLUEPRINT_INSPECT)
 	for i = 1, inspectLimit do
 		if #out >= MAX_STORED_BLUEPRINT_BLOCKS then
 			break
 		end
-		local entry = raw[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local c = tonumber(entry[1])
-			local r = tonumber(entry[2])
-			local t = tonumber(entry[3])
-			if c and r and t and c == c and r == r and t == t then
-				local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
-				local key = tostring(ci) .. "_" .. tostring(ri)
-				if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
-					occupied[key] = true
-					table.insert(out, { ci, ri, ti })
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local c = tonumber(cell[1])
+				local r = tonumber(cell[2])
+				local t = tonumber(cell[3])
+				if c and r and t and c == c and r == r and t == t then
+					local ci, ri, ti = math.floor(c), math.floor(r), math.floor(t)
+					local key = tostring(ci) .. "_" .. tostring(ri)
+					if ci >= 1 and ci <= 12 and ri >= 1 and ri <= 7 and ti >= 1 and ti <= 8 and not occupied[key] then
+						occupied[key] = true
+						table.insert(out, { ci, ri, ti })
+					end
 				end
 			end
 		end
@@ -5657,13 +5709,14 @@ local function sanitizeSavedBlueprintFromStore(raw: any): { { number } }
 	return out
 end
 
-local function sanitizeBlueprintSlotsFromStore(rawSlots: any, legacySavedBlueprint: { { number } }): { [number]: { { number } } }
+local function sanitizeBlueprintSlotsFromStore(rawSlots: unknown, legacySavedBlueprint: { { number } }): { [number]: { { number } } }
 	local slots = createEmptyBlueprintSlots()
 	if type(rawSlots) == "table" then
+		local slotsMap = rawSlots :: { [unknown]: unknown }
 		for slotIdx = 1, BLUEPRINT_SLOT_COUNT do
-			local rawSlot = rawSlots[slotIdx]
+			local rawSlot = slotsMap[slotIdx]
 			if rawSlot == nil then
-				rawSlot = rawSlots[tostring(slotIdx)]
+				rawSlot = slotsMap[tostring(slotIdx)]
 			end
 			slots[slotIdx] = sanitizeSavedBlueprintFromStore(rawSlot)
 		end
@@ -5711,16 +5764,46 @@ end
 function DataManager.LoadPlayer(player: Player): EngineerProfile?
 	local prof = createDefaultProfile(store == nil)
 	local key = "Engineer_" .. tostring(player.UserId)
+	loadingPlayers[player] = true
+	lockOwned[player] = false
 
 	if store then
-		local storeRef = store
+		local storeRef: GlobalDataStore = store
 		for _ = 1, 3 do
-			local ok, saved = pcall(function()
-				return storeRef:GetAsync(key)
+			local rawLoaded: unknown = nil
+			local lockBusy = false
+			local ok = pcall(function()
+				storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+					rawLoaded = nil
+					lockBusy = false
+					local nowSec = os.time()
+					local nextData: { [string]: unknown } = {}
+					if type(oldRaw) == "table" then
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
+							local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
+							if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+								lockBusy = true
+								return nil
+							end
+						end
+						nextData = table.clone(oldTbl)
+						rawLoaded = oldRaw
+					end
+					nextData.SchemaVersion = DATA_SCHEMA_VERSION
+					nextData.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+					return nextData
+				end)
 			end)
-			if ok then
+			if ok and not lockBusy then
 				prof.LoadedFromStore = true
-				if type(saved) == "table" then
+				lockOwned[player] = true
+				prof.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = os.time() }
+				if type(rawLoaded) == "table" then
+					local saved = rawLoaded :: { [string]: unknown }
 					local savedBolts = tonumber(saved.GoldBolts)
 					if savedBolts and savedBolts == savedBolts and savedBolts >= 0 and savedBolts < math.huge then
 						prof.GoldBolts = math.floor(savedBolts)
@@ -5806,8 +5889,9 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					prof.WeeklyChallengeProgress = wProg
 					prof.WeeklyChallengeClaimed = wClaimed
 					if type(saved.ProcessedReceipts) == "table" then
-						for i = 1, math.min(#saved.ProcessedReceipts, MAX_SAVED_RECEIPTS) do
-							local rId = saved.ProcessedReceipts[i]
+						local savedReceipts = saved.ProcessedReceipts :: { unknown }
+						for i = 1, math.min(#savedReceipts, MAX_SAVED_RECEIPTS) do
+							local rId = savedReceipts[i]
 							if type(rId) == "string" then
 								table.insert(prof.ProcessedReceipts, rId)
 							end
@@ -5820,7 +5904,33 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 		end
 	end
 
+	loadingPlayers[player] = nil
+
 	if player.Parent ~= Players then
+		if lockOwned[player] and store then
+			local storeRef = store :: GlobalDataStore
+			task.spawn(function()
+				pcall(function()
+					storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+						if type(oldRaw) ~= "table" then
+							return nil
+						end
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							if lockTbl.jobId == CURRENT_JOB_ID then
+								local nextTbl = table.clone(oldTbl)
+								nextTbl.SessionLock = nil
+								return nextTbl
+							end
+						end
+						return nil
+					end)
+				end)
+			end)
+		end
+		lockOwned[player] = nil
 		return nil
 	end
 
@@ -5835,17 +5945,25 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 	return prof
 end
 
-function DataManager.SavePlayer(player: Player): boolean
+function DataManager.IsLoading(player: Player): boolean
+	return loadingPlayers[player] == true
+end
+
+function DataManager.IsReady(player: Player): boolean
+	return profiles[player] ~= nil and (lockOwned[player] == true or IS_STUDIO)
+end
+
+function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 	local prof = profiles[player]
 	if not prof or not store then
 		return true
 	end
-	if not prof.LoadedFromStore then
-		warn("[DataManager] Bo qua SetAsync cho " .. player.Name .. " vi GetAsync chua thanh cong.")
+	if not prof.LoadedFromStore or not lockOwned[player] then
+		warn("[DataManager] Bo qua UpdateAsync cho " .. player.Name .. " vi chua giu SessionLock.")
 		return false
 	end
 
-	local storeRef = store
+	local storeRef = store :: GlobalDataStore
 	local key = "Engineer_" .. tostring(player.UserId)
 	local cleanSaved = sanitizeSavedBlueprintFromStore(prof.SavedBlueprint)
 	local cleanSlots = sanitizeBlueprintSlotsFromStore(prof.BlueprintSlots, cleanSaved)
@@ -5880,7 +5998,9 @@ function DataManager.SavePlayer(player: Player): boolean
 	prof.WeeklyChallengeProgress = cleanWeekProg
 	prof.WeeklyChallengeClaimed = cleanWeekClaimed
 
-	local payload = {
+	local payload: { [string]: unknown } = {
+		SchemaVersion = DATA_SCHEMA_VERSION,
+		SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = os.time() },
 		GoldBolts = prof.GoldBolts,
 		BestMeters = prof.BestMeters,
 		BestFinishTimeSec = prof.BestFinishTimeSec,
@@ -5912,14 +6032,144 @@ function DataManager.SavePlayer(player: Player): boolean
 		WeeklyChallengeClaimed = cleanWeekClaimed,
 		LoginStreakCount = math.max(0, math.floor(prof.LoginStreakCount)),
 		LastLoginClaimDayKey = math.max(0, math.floor(prof.LastLoginClaimDayKey)),
-		ProcessedReceipts = prof.ProcessedReceipts,
+		ProcessedReceipts = table.clone(prof.ProcessedReceipts),
 	}
 
+	local lockStolen = false
 	for _ = 1, 3 do
 		local ok = pcall(function()
-			storeRef:SetAsync(key, payload)
+			storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+				lockStolen = false
+				local nowSec = os.time()
+				local merged = table.clone(payload)
+				if type(oldRaw) == "table" then
+					local oldData = oldRaw :: { [string]: unknown }
+					local oldLock = oldData.SessionLock
+					if type(oldLock) == "table" then
+						local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+						local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
+						local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
+						if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+							lockStolen = true
+							return nil
+						end
+					end
+
+					merged.BestMeters = math.max(prof.BestMeters, math.max(0, math.floor(tonumber(oldData.BestMeters) or 0)))
+					merged.TotalLaunches = math.max(prof.TotalLaunches, math.max(0, math.floor(tonumber(oldData.TotalLaunches) or 0)))
+					merged.TotalRingsCollected = math.min(
+						1000000,
+						math.max(math.floor(prof.TotalRingsCollected), math.max(0, math.floor(tonumber(oldData.TotalRingsCollected) or 0)))
+					)
+					merged.BestOverdriveMeters = math.min(
+						1000,
+						math.max(math.floor(prof.BestOverdriveMeters), math.max(0, math.floor(tonumber(oldData.BestOverdriveMeters) or 0)))
+					)
+					merged.TotalLikesReceived = math.min(
+						1000000,
+						math.max(math.floor(prof.TotalLikesReceived), math.max(0, math.floor(tonumber(oldData.TotalLikesReceived) or 0)))
+					)
+					local oldFinish = tonumber(oldData.BestFinishTimeSec)
+					if oldFinish and oldFinish >= 5 and oldFinish <= 3600 then
+						local roundedOld = math.floor(oldFinish * 100 + 0.5) / 100
+						if prof.BestFinishTimeSec <= 0 or roundedOld < prof.BestFinishTimeSec then
+							merged.BestFinishTimeSec = roundedOld
+						end
+					end
+
+					merged.HasIronFrame = prof.HasIronFrame or (oldData.HasIronFrame == true)
+					merged.HasInkUpgrade = prof.HasInkUpgrade or (oldData.HasInkUpgrade == true)
+					merged.HasTurboNitro = prof.HasTurboNitro or (oldData.HasTurboNitro == true)
+					merged.HasExtraGarageSlot = prof.HasExtraGarageSlot or (oldData.HasExtraGarageSlot == true)
+					merged.HasTitaniumVIP = prof.HasTitaniumVIP or (oldData.HasTitaniumVIP == true)
+					merged.HasDoubleBolts = prof.HasDoubleBolts or (oldData.HasDoubleBolts == true)
+					merged.HasMonsterWheels = prof.HasMonsterWheels or (oldData.HasMonsterWheels == true)
+
+					local mergedFlames = table.clone(cleanOwned)
+					if type(oldData.OwnedFlameSkins) == "table" then
+						for k, v in pairs(oldData.OwnedFlameSkins :: { [unknown]: unknown }) do
+							if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
+								mergedFlames[k] = true
+							end
+						end
+					end
+					merged.OwnedFlameSkins = mergedFlames
+
+					local mergedPaints = table.clone(cleanPaintOwned)
+					if type(oldData.OwnedPaintThemes) == "table" then
+						for k, v in pairs(oldData.OwnedPaintThemes :: { [unknown]: unknown }) do
+							if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
+								mergedPaints[k] = true
+							end
+						end
+					end
+					merged.OwnedPaintThemes = mergedPaints
+
+					local mergedCodes = table.clone(cleanCodes)
+					if type(oldData.RedeemedCodes) == "table" then
+						for k, v in pairs(oldData.RedeemedCodes :: { [unknown]: unknown }) do
+							if type(k) == "string" and #k > 0 and #k <= 32 and v == true then
+								mergedCodes[string.upper(k)] = true
+							end
+						end
+					end
+					merged.RedeemedCodes = mergedCodes
+
+					local mergedSteps = table.clone(cleanOnboarding)
+					if type(oldData.LoggedOnboardingSteps) == "table" then
+						for k, v in pairs(oldData.LoggedOnboardingSteps :: { [unknown]: unknown }) do
+							if type(k) == "string" and #k > 0 and #k <= 48 and v == true then
+								mergedSteps[k] = true
+							end
+						end
+					end
+					merged.LoggedOnboardingSteps = mergedSteps
+
+					local mergedAchs = table.clone(cleanClaimedAch)
+					if type(oldData.ClaimedAchievements) == "table" then
+						for k, v in pairs(oldData.ClaimedAchievements :: { [unknown]: unknown }) do
+							if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
+								mergedAchs[k] = true
+							end
+						end
+					end
+					merged.ClaimedAchievements = mergedAchs
+
+					if type(oldData.ProcessedReceipts) == "table" then
+						local combined: { string } = {}
+						local seen: { [string]: boolean } = {}
+						for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
+							if type(rId) == "string" and not seen[rId] then
+								seen[rId] = true
+								table.insert(combined, rId)
+							end
+						end
+						for _, rId in ipairs(prof.ProcessedReceipts) do
+							if not seen[rId] then
+								seen[rId] = true
+								table.insert(combined, rId)
+							end
+						end
+						while #combined > MAX_SAVED_RECEIPTS do
+							table.remove(combined, 1)
+						end
+						merged.ProcessedReceipts = combined
+					end
+				end
+				merged.SchemaVersion = DATA_SCHEMA_VERSION
+				merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+				return merged
+			end)
 		end)
+		if lockStolen then
+			lockOwned[player] = false
+			return false
+		end
 		if ok then
+			if releaseLock == true then
+				lockOwned[player] = false
+				prof.SessionLock = nil
+			end
 			lastFlushClock[player] = os.clock()
 			return true
 		end
@@ -5936,7 +6186,7 @@ function DataManager.RequestSavePlayer(player: Player)
 	local last = lastFlushClock[player] or 0
 	if (now - last) >= MIN_DATASTORE_FLUSH_INTERVAL then
 		lastFlushClock[player] = now
-		task.spawn(DataManager.SavePlayer, player)
+		task.spawn(DataManager.SavePlayer, player, false)
 		return
 	end
 	if pendingSaveScheduled[player] then
@@ -5948,7 +6198,7 @@ function DataManager.RequestSavePlayer(player: Player)
 		pendingSaveScheduled[player] = nil
 		if profiles[player] then
 			lastFlushClock[player] = os.clock()
-			DataManager.SavePlayer(player)
+			DataManager.SavePlayer(player, false)
 		end
 	end)
 end
@@ -5980,7 +6230,7 @@ function DataManager.GetUnlockedSlotCount(player: Player): number
 	return BASE_BLUEPRINT_SLOT_COUNT
 end
 
-function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: any): (boolean, { { number } }?)
+function DataManager.SaveBlueprintSlot(player: Player, slotIndex: number, rawCells: unknown): (boolean, { { number } }?)
 	local prof = profiles[player]
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
 	if not prof or slotIndex < 1 or slotIndex > maxUnlocked or math.floor(slotIndex) ~= slotIndex then
@@ -6475,7 +6725,7 @@ end
 
 function DataManager.SubmitGlobalBestMeters(player: Player, meters: number, forceImmediate: boolean?)
 	local gStore = globalBestStore
-	if not gStore or meters ~= meters or meters < 10 or meters >= math.huge then
+	if not gStore or not DataManager.IsReady(player) or meters ~= meters or meters < 10 or meters >= math.huge then
 		return
 	end
 	local floored = math.floor(meters)
@@ -6504,7 +6754,10 @@ function DataManager.SubmitGlobalBestMeters(player: Player, meters: number, forc
 	local key = tostring(player.UserId)
 	task.spawn(function()
 		local ok = pcall(function()
-			gStore:SetAsync(key, floored)
+			gStore:UpdateAsync(key, function(oldVal: number?): (number, { number }?, {}?)
+				local prevNum = if type(oldVal) == "number" then oldVal else 0
+				return math.max(prevNum, floored), nil, nil
+			end)
 		end)
 		if not ok and lastGlobalSubmittedMeters[player] == floored then
 			lastGlobalSubmittedMeters[player] = prevVal
@@ -6515,7 +6768,7 @@ end
 -- Lưu thời gian Speedrun 1,000M dưới dạng centi-giây (số nguyên dương 500..360000) để OrderedDataStore xếp hạng chính xác!
 function DataManager.SubmitGlobalSpeedrunTime(player: Player, elapsedSec: number, forceImmediate: boolean?)
 	local sStore = globalSpeedrunStore
-	if not sStore or elapsedSec ~= elapsedSec or elapsedSec < 5 or elapsedSec > 3600 then
+	if not sStore or not DataManager.IsReady(player) or elapsedSec ~= elapsedSec or elapsedSec < 5 or elapsedSec > 3600 then
 		return
 	end
 	local centi = math.clamp(math.floor(elapsedSec * 100 + 0.5), 500, 360000)
@@ -6544,7 +6797,12 @@ function DataManager.SubmitGlobalSpeedrunTime(player: Player, elapsedSec: number
 	local key = tostring(player.UserId)
 	task.spawn(function()
 		local ok = pcall(function()
-			sStore:SetAsync(key, centi)
+			sStore:UpdateAsync(key, function(oldVal: number?): (number, { number }?, {}?)
+				if type(oldVal) == "number" and oldVal >= 500 and oldVal < centi then
+					return oldVal, nil, nil
+				end
+				return centi, nil, nil
+			end)
 		end)
 		if not ok and lastGlobalSpeedrunCenti[player] == centi then
 			lastGlobalSpeedrunCenti[player] = prevBestCenti
@@ -6673,8 +6931,10 @@ function DataManager.CleanupPlayer(player: Player)
 	if prof and prof.BestFinishTimeSec >= 5 then
 		DataManager.SubmitGlobalSpeedrunTime(player, prof.BestFinishTimeSec, true)
 	end
-	DataManager.SavePlayer(player)
+	DataManager.SavePlayer(player, true)
 	profiles[player] = nil
+	loadingPlayers[player] = nil
+	lockOwned[player] = nil
 	lastFlushClock[player] = nil
 	pendingSaveScheduled[player] = nil
 	lastGlobalSubmitClock[player] = nil
@@ -6690,7 +6950,7 @@ function DataManager.Init()
 		while true do
 			task.wait(120)
 			for _, plr in ipairs(Players:GetPlayers()) do
-				task.spawn(DataManager.SavePlayer, plr)
+				task.spawn(DataManager.SavePlayer, plr, false)
 			end
 		end
 	end)
@@ -6709,7 +6969,7 @@ function DataManager.Init()
 						DataManager.SubmitGlobalSpeedrunTime(plr, prof.BestFinishTimeSec, true)
 					end
 				end
-				DataManager.SavePlayer(plr)
+				DataManager.SavePlayer(plr, true)
 				remaining -= 1
 			end)
 		end
@@ -6740,12 +7000,11 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
-local ServerFolder = script.Parent :: Instance
-local CanyonTrackBuilder = require(ServerFolder:WaitForChild("CanyonTrackBuilder"))
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
-local AnalyticsTracker = require(ServerFolder:WaitForChild("AnalyticsTracker"))
-local CartBuilderService = require(ServerFolder:WaitForChild("CartBuilderService"))
-local MonetizationService = require(ServerFolder:WaitForChild("MonetizationService"))
+local CanyonTrackBuilder = require(script.Parent:WaitForChild("CanyonTrackBuilder"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local CartBuilderService = require(script.Parent:WaitForChild("CartBuilderService"))
+local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 
 -- 1. Dựng Thung Lũng 1,000M & Khởi tạo toàn bộ dịch vụ
 RemotesInit.GetFolder()
@@ -6758,11 +7017,12 @@ local lastSlotSaveClock: { [Player]: number } = {}
 local lastCopyTopClock: { [Player]: number } = {}
 local lastLangSwitchClock: { [Player]: number } = {}
 
-local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { number } }
+local function sanitizeSlotCellsForPlayer(player: Player, rawCells: unknown): { { number } }
 	local out: { { number } } = {}
 	if type(rawCells) ~= "table" then
 		return out
 	end
+	local rawList = rawCells :: { unknown }
 	local maxBlocks = DataManager.GetMaxBlocksForPlayer(
 		player,
 		GameConfig.BASE_MAX_BLOCKS,
@@ -6778,16 +7038,18 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 	local bumperCount = 0
 	local springCount = 0
 
-	local inspectCap = math.min(#rawCells, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
+	local inspectCap = math.min(#rawList, GameConfig.MAX_RAW_PAYLOAD_ENTRIES)
 	for i = 1, inspectCap do
 		if #out >= maxBlocks then
 			break
 		end
-		local entry = rawCells[i]
-		if type(entry) == "table" and #entry >= 3 then
-			local rawC = tonumber(entry[1])
-			local rawR = tonumber(entry[2])
-			local rawT = tonumber(entry[3])
+		local entry = rawList[i]
+		if type(entry) == "table" then
+			local cell = entry :: { unknown }
+			if #cell >= 3 then
+				local rawC = tonumber(cell[1])
+				local rawR = tonumber(cell[2])
+				local rawT = tonumber(cell[3])
 			if rawC and rawR and rawT and rawC == rawC and rawR == rawR and rawT == rawT then
 				local col = math.floor(rawC)
 				local row = math.floor(rawR)
@@ -6845,12 +7107,13 @@ local function sanitizeSlotCellsForPlayer(player: Player, rawCells: any): { { nu
 					end
 				end
 			end
+			end
 		end
 	end
 	return out
 end
 
-RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(player: Player, slotIndex: any, rawCells: any)
+RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(player: Player, slotIndex: unknown, rawCells: unknown)
 	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	local now = os.clock()
 	if lastSlotSaveClock[player] and (now - lastSlotSaveClock[player]) < GameConfig.BLUEPRINT_SLOT_SAVE_COOLDOWN_SEC then
@@ -6873,7 +7136,7 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	if slotIdx < 1 or slotIdx > GameConfig.BLUEPRINT_SLOT_COUNT then
 		return
 	end
-	if not DataManager.GetProfile(player) then
+	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
 		return
 	end
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
@@ -6969,7 +7232,7 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 		[GameConfig.CELL_TYPES.Frame] = 8,
 	}
 	local prioritized: { { number } } = {}
-	for _, cell in ipairs(bestBlueprint) do
+	for _, cell in ipairs(bestBlueprint :: { { number } }) do
 		if type(cell) == "table" and #cell >= 3 then
 			table.insert(prioritized, cell)
 		end
@@ -6994,7 +7257,7 @@ RemotesInit.GetEvent("CopyRoomTopRequest").OnServerEvent:Connect(function(player
 	RemotesInit.GetEvent("CopyRoomTopRequest"):FireClient(player, bestPlr.DisplayName, math.floor(bestMeters), shareCode)
 end)
 
-RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: any, overdriveFlag: any)
+RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(player: Player, blueprintCells: unknown, overdriveFlag: unknown)
 	if blueprintCells ~= nil and type(blueprintCells) ~= "table" then
 		return
 	end
@@ -7004,7 +7267,7 @@ RemotesInit.GetEvent("SpawnDrawnCartRequest").OnServerEvent:Connect(function(pla
 	end
 end)
 
-RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: Player, cmd: any, flag: any)
+RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: Player, cmd: unknown, flag: unknown)
 	if typeof(cmd) ~= "string" or #cmd == 0 or #cmd > 32 then
 		return
 	end
@@ -7152,7 +7415,7 @@ local function refreshWorkshopLeaderboard()
 			})
 		end
 	end
-	table.sort(ranked, function(x, y)
+	table.sort(ranked, function(x: RankedEntry, y: RankedEntry): boolean
 		local a, b = x.Row, y.Row
 		if a.BestMeters ~= b.BestMeters then
 			return a.BestMeters > b.BestMeters
@@ -7363,7 +7626,7 @@ local function refreshGlobalLeaderboard()
 				})
 			end
 		end
-		table.sort(displayRows, function(a, b)
+		table.sort(displayRows, function(a: CanyonTrackBuilder.GlobalLeaderboardRowEntry, b: CanyonTrackBuilder.GlobalLeaderboardRowEntry): boolean
 			if a.BestMeters ~= b.BestMeters then
 				return a.BestMeters > b.BestMeters
 			end
@@ -7390,7 +7653,7 @@ local function refreshGlobalLeaderboard()
 				})
 			end
 		end
-		table.sort(speedRows, function(a, b)
+		table.sort(speedRows, function(a: CanyonTrackBuilder.GlobalSpeedrunRowEntry, b: CanyonTrackBuilder.GlobalSpeedrunRowEntry): boolean
 			if a.BestFinishTimeSec ~= b.BestFinishTimeSec then
 				return a.BestFinishTimeSec < b.BestFinishTimeSec
 			end
@@ -7759,10 +8022,9 @@ local Localization = require(Shared:WaitForChild("Localization"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
-local ServerFolder = script.Parent :: Instance
-local DataManager = require(ServerFolder:WaitForChild("DataManager"))
-local AnalyticsTracker = require(ServerFolder:WaitForChild("AnalyticsTracker"))
-local CartBuilderService = require(ServerFolder:WaitForChild("CartBuilderService"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local CartBuilderService = require(script.Parent:WaitForChild("CartBuilderService"))
 
 local MonetizationService = {}
 
@@ -7957,13 +8219,13 @@ end
 function MonetizationService.Init()
 	local bannerRemote = RemotesInit.GetEvent("GameBannerAlert")
 	-- 1. Nâng cấp F2P bằng Ốc Vít Vàng
-	RemotesInit.GetEvent("BuyUpgradeRequest").OnServerEvent:Connect(function(player: Player, upgId: any)
+	RemotesInit.GetEvent("BuyUpgradeRequest").OnServerEvent:Connect(function(player: Player, upgId: unknown)
 		if typeof(upgId) ~= "string" or #upgId == 0 or #upgId > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local spec = GameConfig.UPGRADES[upgId]
 		local prof = DataManager.GetProfile(player)
-		if not spec or not prof then
+		if not spec or not prof or not DataManager.IsReady(player) then
 			return
 		end
 
@@ -8017,13 +8279,13 @@ function MonetizationService.Init()
 	end)
 
 	-- 1b. Mở khóa bằng Ốc Vít Vàng hoặc Trang bị Màu Lửa Phản Lực Nitro (FLAME_SKINS)
-	RemotesInit.GetEvent("FlameSkinRequest").OnServerEvent:Connect(function(player: Player, skinId: any)
+	RemotesInit.GetEvent("FlameSkinRequest").OnServerEvent:Connect(function(player: Player, skinId: unknown)
 		if typeof(skinId) ~= "string" or #skinId == 0 or #skinId > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local spec = GameConfig.FLAME_SKINS[skinId]
 		local prof = DataManager.GetProfile(player)
-		if not spec or not prof then
+		if not spec or not prof or not DataManager.IsReady(player) then
 			return
 		end
 
@@ -8080,13 +8342,13 @@ function MonetizationService.Init()
 	end)
 
 	-- 1b2. Mở khóa bằng Ốc Vít Vàng hoặc Trang bị Sơn Khung Xe (PAINT_THEMES)
-	RemotesInit.GetEvent("PaintThemeRequest").OnServerEvent:Connect(function(player: Player, themeId: any)
+	RemotesInit.GetEvent("PaintThemeRequest").OnServerEvent:Connect(function(player: Player, themeId: unknown)
 		if typeof(themeId) ~= "string" or #themeId == 0 or #themeId > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local spec = GameConfig.PAINT_THEMES[themeId]
 		local prof = DataManager.GetProfile(player)
-		if not spec or not prof then
+		if not spec or not prof or not DataManager.IsReady(player) then
 			return
 		end
 
@@ -8143,7 +8405,7 @@ function MonetizationService.Init()
 	end)
 
 	-- 1c. Xác thực Giftcode trên Server (Mỗi tài khoản nhập 1 lần, lưu RedeemedCodes vào DataStore)
-	RemotesInit.GetEvent("RedeemGiftcodeRequest").OnServerEvent:Connect(function(player: Player, rawCode: any)
+	RemotesInit.GetEvent("RedeemGiftcodeRequest").OnServerEvent:Connect(function(player: Player, rawCode: unknown)
 		local now = os.clock()
 		if lastGiftcodeClock[player] and (now - lastGiftcodeClock[player]) < 1.0 then
 			Localization.SendBanner(
@@ -8159,7 +8421,7 @@ function MonetizationService.Init()
 			return
 		end
 		local prof = DataManager.GetProfile(player)
-		if not prof then
+		if not prof or not DataManager.IsReady(player) then
 			return
 		end
 
@@ -8206,13 +8468,13 @@ function MonetizationService.Init()
 	end)
 
 	-- 1d. Nhận thưởng Nhiệm Vụ Ngày (Daily Quests)
-	RemotesInit.GetEvent("ClaimDailyQuestRequest").OnServerEvent:Connect(function(player: Player, questId: any)
+	RemotesInit.GetEvent("ClaimDailyQuestRequest").OnServerEvent:Connect(function(player: Player, questId: unknown)
 		if typeof(questId) ~= "string" or #questId == 0 or #questId > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local spec = GameConfig.DAILY_QUESTS[questId]
 		local prof = DataManager.GetProfile(player)
-		if not spec or not prof then
+		if not spec or not prof or not DataManager.IsReady(player) then
 			return
 		end
 		if not DataManager.ClaimDailyQuest(player, questId, spec.Target) then
@@ -8247,7 +8509,7 @@ function MonetizationService.Init()
 			return
 		end
 		local prof = DataManager.GetProfile(player)
-		if not prof then
+		if not prof or not DataManager.IsReady(player) then
 			return
 		end
 		local claimedOk, rewardBolts, newStreak, rewardDay = DataManager.ClaimLoginStreak(player, GameConfig.LOGIN_STREAK_REWARDS)
@@ -8284,13 +8546,13 @@ function MonetizationService.Init()
 	end)
 
 	-- 1f. Nhận thưởng Thành Tựu Trọn Đời Kỹ Sư (Achievements — 1 lần/tài khoản)
-	RemotesInit.GetEvent("ClaimAchievementRequest").OnServerEvent:Connect(function(player: Player, achId: any)
+	RemotesInit.GetEvent("ClaimAchievementRequest").OnServerEvent:Connect(function(player: Player, achId: unknown)
 		if typeof(achId) ~= "string" or #achId == 0 or #achId > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local spec = GameConfig.ACHIEVEMENTS[achId]
 		local prof = DataManager.GetProfile(player)
-		if not spec or not prof then
+		if not spec or not prof or not DataManager.IsReady(player) then
 			return
 		end
 		if not DataManager.ClaimAchievement(player, achId) then
@@ -8325,7 +8587,7 @@ function MonetizationService.Init()
 			return
 		end
 		local prof = DataManager.GetProfile(player)
-		if not prof then
+		if not prof or not DataManager.IsReady(player) then
 			return
 		end
 		local wSnap = DataManager.GetWeeklyChallengeSnapshot(player)
@@ -8356,12 +8618,12 @@ function MonetizationService.Init()
 	end)
 
 	-- 2. Thanh toán Gamepass & Developer Products (Có chống mua nhầm khi chưa phóng xe hoặc sát đích!)
-	RemotesInit.GetEvent("ShopPurchaseRequest").OnServerEvent:Connect(function(player: Player, kind: any, key: any)
+	RemotesInit.GetEvent("ShopPurchaseRequest").OnServerEvent:Connect(function(player: Player, kind: unknown, key: unknown)
 		if typeof(kind) ~= "string" or typeof(key) ~= "string" or #kind == 0 or #kind > 32 or #key == 0 or #key > 64 or not checkShopRateLimit(player) then
 			return
 		end
 		local prof = DataManager.GetProfile(player)
-		if not prof then
+		if not prof or not DataManager.IsReady(player) then
 			return
 		end
 		local studioFree = MonetizationConfig.DEV_FREE_TEST_IN_STUDIO and RunService:IsStudio()
@@ -8452,8 +8714,14 @@ function MonetizationService.Init()
 
 	MarketplaceService.ProcessReceipt = function(receipt)
 		local buyer = Players:GetPlayerByUserId(receipt.PlayerId)
+		if buyer and DataManager.IsLoading(buyer) then
+			local waitDeadline = os.clock() + 5.0
+			while DataManager.IsLoading(buyer) and buyer.Parent == Players and os.clock() < waitDeadline do
+				task.wait(0.1)
+			end
+		end
 		local prof = if buyer then DataManager.GetProfile(buyer) else nil
-		if not buyer or not prof or not prof.LoadedFromStore then
+		if not buyer or buyer.Parent ~= Players or not prof or not prof.LoadedFromStore or not DataManager.IsReady(buyer) then
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
@@ -8936,8 +9204,8 @@ invSumCstr.Parent = inviteSummaryBtn
 inviteSummaryBtn.Activated:Connect(promptInviteFriends)
 
 local summarySeq = 0
-local lastSummaryData: { [string]: any }? = nil
-local function showRunSummary(data: { [string]: any }, silentRefresh: boolean?)
+local lastSummaryData: { [string]: unknown }? = nil
+local function showRunSummary(data: { [string]: unknown }, silentRefresh: boolean?)
 	lastSummaryData = data
 	if not silentRefresh then
 		summarySeq += 1
@@ -11049,7 +11317,7 @@ end)
 
 -- 7. Cập nhật dữ liệu từ Server & leaderstats + Đồng bộ Song Ngữ Live VI <-> EN
 local lastKnownBolts: number? = nil
-local lastPerksCache: { [string]: any }? = nil
+local lastPerksCache: { [string]: unknown }? = nil
 local function syncBoltsLabel(val: number, silent: boolean?)
 	if not silent and lastKnownBolts ~= nil and val > lastKnownBolts then
 		if not hasActiveCart then
@@ -11079,8 +11347,8 @@ task.spawn(function()
 	end
 end)
 
-local function applyShopLanguageAndPerks(perks: { [string]: any }?)
-	local p = perks or {}
+local function applyShopLanguageAndPerks(perks: { [string]: unknown }?)
+	local p: { [string]: unknown } = perks or {}
 	local hasIron = (p.HasIron == true) or (p.HasVIP == true)
 	local hasInk = (p.HasInk == true) or (p.HasVIP == true)
 	local hasTurbo = (p.HasTurbo == true)
@@ -11121,7 +11389,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		else string.format("[PASS] %s", Localization.GetGamepassName("MonsterWheelsPass", currentLang))
 
 	-- Đồng bộ trạng thái Màu Lửa Phản Lực Nitro (FLAME_SKINS)
-	local ownedSkins = if type(p.OwnedFlameSkins) == "table" then p.OwnedFlameSkins else { ClassicOrange = true }
+	local ownedSkins: { [string]: unknown } = if type(p.OwnedFlameSkins) == "table"
+		then (p.OwnedFlameSkins :: { [string]: unknown })
+		else { ClassicOrange = true }
 	local equippedSkin = if type(p.EquippedFlameSkin) == "string" then p.EquippedFlameSkin else "ClassicOrange"
 	local flamePrefix = tr("Màu Lửa Nitro", "Nitro Flame")
 	local function updateFlameRow(btn: TextButton, skinId: string)
@@ -11144,7 +11414,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	updateFlameRow(rowFlameClassic, "ClassicOrange")
 
 	-- Đồng bộ trạng thái Sơn Khung Xe (PAINT_THEMES)
-	local ownedPaints = if type(p.OwnedPaintThemes) == "table" then p.OwnedPaintThemes else { DefaultMaterial = true }
+	local ownedPaints: { [string]: unknown } = if type(p.OwnedPaintThemes) == "table"
+		then (p.OwnedPaintThemes :: { [string]: unknown })
+		else { DefaultMaterial = true }
 	local equippedPaint = if type(p.EquippedPaintTheme) == "string" then p.EquippedPaintTheme else "DefaultMaterial"
 	local paintPrefix = tr("Sơn Khung Xe", "Cart Paint")
 	local function updatePaintRow(btn: TextButton, themeId: string)
@@ -11172,10 +11444,11 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	local readyRewardCount = 0
 	local unitBoltShort = tr("Vít", "Bolts")
 	if type(p.LoginStreak) == "table" then
-		local canClaim = (p.LoginStreak.CanClaimToday == true)
-		local curStreak = math.floor(tonumber(p.LoginStreak.CurrentStreak) or 0)
-		local nextDay = math.floor(tonumber(p.LoginStreak.NextRewardDay) or 1)
-		local nextBolts = math.floor(tonumber(p.LoginStreak.NextRewardBolts) or 35)
+		local loginTbl = p.LoginStreak :: { [string]: unknown }
+		local canClaim = (loginTbl.CanClaimToday == true)
+		local curStreak = math.floor(tonumber(loginTbl.CurrentStreak) or 0)
+		local nextDay = math.floor(tonumber(loginTbl.NextRewardDay) or 1)
+		local nextBolts = math.floor(tonumber(loginTbl.NextRewardBolts) or 35)
 		if canClaim then
 			readyRewardCount += 1
 			rowLoginStreak.LayoutOrder = 1
@@ -11197,11 +11470,12 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	end
 
 	if type(p.WeeklyChallenge) == "table" then
-		local wKey = math.floor(tonumber(p.WeeklyChallenge.WeekKey) or 0)
+		local weeklyTbl = p.WeeklyChallenge :: { [string]: unknown }
+		local wKey = math.floor(tonumber(weeklyTbl.WeekKey) or 0)
 		local wSpec = GameConfig.GetActiveWeeklyChallenge(wKey)
 		local wTitle = Localization.GetWeeklyTitle(wSpec.Id, currentLang)
-		local wProg = math.min(wSpec.Target, math.floor(tonumber(p.WeeklyChallenge.Progress) or 0))
-		local wClaimed = (p.WeeklyChallenge.Claimed == true)
+		local wProg = math.min(wSpec.Target, math.floor(tonumber(weeklyTbl.Progress) or 0))
+		local wClaimed = (weeklyTbl.Claimed == true)
 		if wClaimed then
 			rowWeeklyChallenge.LayoutOrder = 81
 			rowWeeklyChallenge.Text = tr(
@@ -11229,8 +11503,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		rowWeeklyChallenge.Text = tr("[THỬ THÁCH TUẦN] Đang đồng bộ nhiệm vụ tuần...", "[WEEKLY CHALLENGE] Syncing weekly goal...")
 	end
 
-	local qProg = if type(p.DailyQuests) == "table" and type(p.DailyQuests.Progress) == "table" then p.DailyQuests.Progress else {}
-	local qClaimed = if type(p.DailyQuests) == "table" and type(p.DailyQuests.Claimed) == "table" then p.DailyQuests.Claimed else {}
+	local dailyTbl: { [string]: unknown } = if type(p.DailyQuests) == "table" then (p.DailyQuests :: { [string]: unknown }) else {}
+	local qProg: { [string]: unknown } = if type(dailyTbl.Progress) == "table" then (dailyTbl.Progress :: { [string]: unknown }) else {}
+	local qClaimed: { [string]: unknown } = if type(dailyTbl.Claimed) == "table" then (dailyTbl.Claimed :: { [string]: unknown }) else {}
 	for idx, qId in ipairs(GameConfig.DAILY_QUEST_ORDER) do
 		local spec = GameConfig.DAILY_QUESTS[qId]
 		local btn = questRowBtns[qId]
@@ -11261,9 +11536,10 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		end
 	end
 
-	local aProg = if type(p.Achievements) == "table" and type(p.Achievements.Progress) == "table" then p.Achievements.Progress else {}
-	local aReady = if type(p.Achievements) == "table" and type(p.Achievements.Ready) == "table" then p.Achievements.Ready else {}
-	local aClaimed = if type(p.Achievements) == "table" and type(p.Achievements.Claimed) == "table" then p.Achievements.Claimed else {}
+	local achTbl: { [string]: unknown } = if type(p.Achievements) == "table" then (p.Achievements :: { [string]: unknown }) else {}
+	local aProg: { [string]: unknown } = if type(achTbl.Progress) == "table" then (achTbl.Progress :: { [string]: unknown }) else {}
+	local aReady: { [string]: unknown } = if type(achTbl.Ready) == "table" then (achTbl.Ready :: { [string]: unknown }) else {}
+	local aClaimed: { [string]: unknown } = if type(achTbl.Claimed) == "table" then (achTbl.Claimed :: { [string]: unknown }) else {}
 	for idx, achId in ipairs(GameConfig.ACHIEVEMENT_ORDER) do
 		local spec = GameConfig.ACHIEVEMENTS[achId]
 		local btn = achRowBtns[achId]
@@ -11383,7 +11659,7 @@ task.defer(function()
 	ctrlRemote:FireServer("SetLanguage", currentLang)
 end)
 
-RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: any })
+RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: unknown })
 	lastPerksCache = perks
 	maxBlockQuota = tonumber(perks.MaxBlocks) or GameConfig.BASE_MAX_BLOCKS
 	if typeof(perks.MaterialColor) == "Color3" then
@@ -11412,20 +11688,24 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 
 	-- Đồng bộ Gara 4 Khe Bản Vẽ Cá Nhân từ Server
 	if type(perks.BlueprintSlots) == "table" then
+		local rawSlots = perks.BlueprintSlots :: { [unknown]: unknown }
 		for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
-			local slotData = perks.BlueprintSlots[slotIdx]
+			local slotData = rawSlots[slotIdx]
 			if slotData == nil then
-				slotData = perks.BlueprintSlots[tostring(slotIdx)]
+				slotData = rawSlots[tostring(slotIdx)]
 			end
 			if type(slotData) == "table" then
-				savedSlots[slotIdx] = slotData
+				savedSlots[slotIdx] = (slotData :: unknown) :: { { number } }
 			else
 				savedSlots[slotIdx] = {}
 			end
 		end
 	end
-	if #savedSlots[1] < 3 and type(perks.SavedBlueprint) == "table" and #perks.SavedBlueprint >= 3 then
-		savedSlots[1] = perks.SavedBlueprint
+	if #savedSlots[1] < 3 and type(perks.SavedBlueprint) == "table" then
+		local savedBp = (perks.SavedBlueprint :: unknown) :: { { number } }
+		if #savedBp >= 3 then
+			savedSlots[1] = savedBp
+		end
 	end
 	refreshGarageSlotButtons()
 
@@ -11435,8 +11715,13 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 		if not userEditedCanvasBeforeSync then
 			if #savedSlots[1] >= 3 then
 				loadPresetIntoGrid(savedSlots[1], false)
-			elseif type(perks.SavedBlueprint) == "table" and #perks.SavedBlueprint >= 3 then
-				loadPresetIntoGrid(perks.SavedBlueprint, false)
+			elseif type(perks.SavedBlueprint) == "table" then
+				local savedBp = (perks.SavedBlueprint :: unknown) :: { { number } }
+				if #savedBp >= 3 then
+					loadPresetIntoGrid(savedBp, false)
+				else
+					refreshGridVisuals()
+				end
 			else
 				refreshGridVisuals()
 			end
@@ -11448,7 +11733,7 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 end)
 
-RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: any })
+RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: unknown })
 	local activeNow = (snap.HasActiveCart == true)
 	local meters = tonumber(snap.Meters) or 0
 	local elapsedNow = tonumber(snap.ElapsedSec) or 0
@@ -11619,13 +11904,13 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	cartDot.Position = UDim2.fromScale(ratio, 0.5)
 end)
 
-RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: any })
+RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: unknown })
 	if type(summary) == "table" then
 		showRunSummary(summary)
 	end
 end)
 
-RemotesInit.GetEvent("CopyRoomTopRequest").OnClientEvent:Connect(function(ownerName: any, bestM: any, shareCode: any)
+RemotesInit.GetEvent("CopyRoomTopRequest").OnClientEvent:Connect(function(ownerName: unknown, bestM: unknown, shareCode: unknown)
 	if typeof(shareCode) ~= "string" then
 		return
 	end
@@ -11952,7 +12237,7 @@ local BIOME_ATMOSPHERES = {
 	{ MaxM = 1000, AtmoColor = Color3.fromRGB(195, 250, 215), Ambient = Color3.fromRGB(130, 158, 140), Density = 0.20 },
 }
 
-RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: any })
+RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: unknown })
 	if type(perks) ~= "table" then
 		return
 	end
@@ -11964,7 +12249,7 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 end)
 
-RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: any })
+RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: unknown })
 	if type(summary) ~= "table" then
 		return
 	end
@@ -11984,7 +12269,7 @@ RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: 
 	end
 end)
 
-RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: any })
+RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: unknown })
 	local newSpeed = tonumber(snap.Speed) or 0
 	local hasCart = (snap.HasActiveCart == true)
 	local meters = tonumber(snap.Meters) or 0

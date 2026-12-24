@@ -286,7 +286,7 @@ local BIOME_ATMOSPHERES = {
 	{ MaxM = 1000, AtmoColor = Color3.fromRGB(195, 250, 215), Ambient = Color3.fromRGB(130, 158, 140), Density = 0.20 },
 }
 
-RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: any })
+RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: unknown })
 	if type(perks) ~= "table" then
 		return
 	end
@@ -298,7 +298,7 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 end)
 
-RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: any })
+RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: unknown })
 	if type(summary) ~= "table" then
 		return
 	end
@@ -318,7 +318,7 @@ RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: 
 	end
 end)
 
-RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: any })
+RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: unknown })
 	local newSpeed = tonumber(snap.Speed) or 0
 	local hasCart = (snap.HasActiveCart == true)
 	local meters = tonumber(snap.Meters) or 0

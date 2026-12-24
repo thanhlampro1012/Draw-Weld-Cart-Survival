@@ -426,8 +426,8 @@ invSumCstr.Parent = inviteSummaryBtn
 inviteSummaryBtn.Activated:Connect(promptInviteFriends)
 
 local summarySeq = 0
-local lastSummaryData: { [string]: any }? = nil
-local function showRunSummary(data: { [string]: any }, silentRefresh: boolean?)
+local lastSummaryData: { [string]: unknown }? = nil
+local function showRunSummary(data: { [string]: unknown }, silentRefresh: boolean?)
 	lastSummaryData = data
 	if not silentRefresh then
 		summarySeq += 1
@@ -2539,7 +2539,7 @@ end)
 
 -- 7. Cập nhật dữ liệu từ Server & leaderstats + Đồng bộ Song Ngữ Live VI <-> EN
 local lastKnownBolts: number? = nil
-local lastPerksCache: { [string]: any }? = nil
+local lastPerksCache: { [string]: unknown }? = nil
 local function syncBoltsLabel(val: number, silent: boolean?)
 	if not silent and lastKnownBolts ~= nil and val > lastKnownBolts then
 		if not hasActiveCart then
@@ -2569,8 +2569,8 @@ task.spawn(function()
 	end
 end)
 
-local function applyShopLanguageAndPerks(perks: { [string]: any }?)
-	local p = perks or {}
+local function applyShopLanguageAndPerks(perks: { [string]: unknown }?)
+	local p: { [string]: unknown } = perks or {}
 	local hasIron = (p.HasIron == true) or (p.HasVIP == true)
 	local hasInk = (p.HasInk == true) or (p.HasVIP == true)
 	local hasTurbo = (p.HasTurbo == true)
@@ -2611,7 +2611,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		else string.format("[PASS] %s", Localization.GetGamepassName("MonsterWheelsPass", currentLang))
 
 	-- Đồng bộ trạng thái Màu Lửa Phản Lực Nitro (FLAME_SKINS)
-	local ownedSkins = if type(p.OwnedFlameSkins) == "table" then p.OwnedFlameSkins else { ClassicOrange = true }
+	local ownedSkins: { [string]: unknown } = if type(p.OwnedFlameSkins) == "table"
+		then (p.OwnedFlameSkins :: { [string]: unknown })
+		else { ClassicOrange = true }
 	local equippedSkin = if type(p.EquippedFlameSkin) == "string" then p.EquippedFlameSkin else "ClassicOrange"
 	local flamePrefix = tr("Màu Lửa Nitro", "Nitro Flame")
 	local function updateFlameRow(btn: TextButton, skinId: string)
@@ -2634,7 +2636,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	updateFlameRow(rowFlameClassic, "ClassicOrange")
 
 	-- Đồng bộ trạng thái Sơn Khung Xe (PAINT_THEMES)
-	local ownedPaints = if type(p.OwnedPaintThemes) == "table" then p.OwnedPaintThemes else { DefaultMaterial = true }
+	local ownedPaints: { [string]: unknown } = if type(p.OwnedPaintThemes) == "table"
+		then (p.OwnedPaintThemes :: { [string]: unknown })
+		else { DefaultMaterial = true }
 	local equippedPaint = if type(p.EquippedPaintTheme) == "string" then p.EquippedPaintTheme else "DefaultMaterial"
 	local paintPrefix = tr("Sơn Khung Xe", "Cart Paint")
 	local function updatePaintRow(btn: TextButton, themeId: string)
@@ -2662,10 +2666,11 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	local readyRewardCount = 0
 	local unitBoltShort = tr("Vít", "Bolts")
 	if type(p.LoginStreak) == "table" then
-		local canClaim = (p.LoginStreak.CanClaimToday == true)
-		local curStreak = math.floor(tonumber(p.LoginStreak.CurrentStreak) or 0)
-		local nextDay = math.floor(tonumber(p.LoginStreak.NextRewardDay) or 1)
-		local nextBolts = math.floor(tonumber(p.LoginStreak.NextRewardBolts) or 35)
+		local loginTbl = p.LoginStreak :: { [string]: unknown }
+		local canClaim = (loginTbl.CanClaimToday == true)
+		local curStreak = math.floor(tonumber(loginTbl.CurrentStreak) or 0)
+		local nextDay = math.floor(tonumber(loginTbl.NextRewardDay) or 1)
+		local nextBolts = math.floor(tonumber(loginTbl.NextRewardBolts) or 35)
 		if canClaim then
 			readyRewardCount += 1
 			rowLoginStreak.LayoutOrder = 1
@@ -2687,11 +2692,12 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 	end
 
 	if type(p.WeeklyChallenge) == "table" then
-		local wKey = math.floor(tonumber(p.WeeklyChallenge.WeekKey) or 0)
+		local weeklyTbl = p.WeeklyChallenge :: { [string]: unknown }
+		local wKey = math.floor(tonumber(weeklyTbl.WeekKey) or 0)
 		local wSpec = GameConfig.GetActiveWeeklyChallenge(wKey)
 		local wTitle = Localization.GetWeeklyTitle(wSpec.Id, currentLang)
-		local wProg = math.min(wSpec.Target, math.floor(tonumber(p.WeeklyChallenge.Progress) or 0))
-		local wClaimed = (p.WeeklyChallenge.Claimed == true)
+		local wProg = math.min(wSpec.Target, math.floor(tonumber(weeklyTbl.Progress) or 0))
+		local wClaimed = (weeklyTbl.Claimed == true)
 		if wClaimed then
 			rowWeeklyChallenge.LayoutOrder = 81
 			rowWeeklyChallenge.Text = tr(
@@ -2719,8 +2725,9 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		rowWeeklyChallenge.Text = tr("[THỬ THÁCH TUẦN] Đang đồng bộ nhiệm vụ tuần...", "[WEEKLY CHALLENGE] Syncing weekly goal...")
 	end
 
-	local qProg = if type(p.DailyQuests) == "table" and type(p.DailyQuests.Progress) == "table" then p.DailyQuests.Progress else {}
-	local qClaimed = if type(p.DailyQuests) == "table" and type(p.DailyQuests.Claimed) == "table" then p.DailyQuests.Claimed else {}
+	local dailyTbl: { [string]: unknown } = if type(p.DailyQuests) == "table" then (p.DailyQuests :: { [string]: unknown }) else {}
+	local qProg: { [string]: unknown } = if type(dailyTbl.Progress) == "table" then (dailyTbl.Progress :: { [string]: unknown }) else {}
+	local qClaimed: { [string]: unknown } = if type(dailyTbl.Claimed) == "table" then (dailyTbl.Claimed :: { [string]: unknown }) else {}
 	for idx, qId in ipairs(GameConfig.DAILY_QUEST_ORDER) do
 		local spec = GameConfig.DAILY_QUESTS[qId]
 		local btn = questRowBtns[qId]
@@ -2751,9 +2758,10 @@ local function applyShopLanguageAndPerks(perks: { [string]: any }?)
 		end
 	end
 
-	local aProg = if type(p.Achievements) == "table" and type(p.Achievements.Progress) == "table" then p.Achievements.Progress else {}
-	local aReady = if type(p.Achievements) == "table" and type(p.Achievements.Ready) == "table" then p.Achievements.Ready else {}
-	local aClaimed = if type(p.Achievements) == "table" and type(p.Achievements.Claimed) == "table" then p.Achievements.Claimed else {}
+	local achTbl: { [string]: unknown } = if type(p.Achievements) == "table" then (p.Achievements :: { [string]: unknown }) else {}
+	local aProg: { [string]: unknown } = if type(achTbl.Progress) == "table" then (achTbl.Progress :: { [string]: unknown }) else {}
+	local aReady: { [string]: unknown } = if type(achTbl.Ready) == "table" then (achTbl.Ready :: { [string]: unknown }) else {}
+	local aClaimed: { [string]: unknown } = if type(achTbl.Claimed) == "table" then (achTbl.Claimed :: { [string]: unknown }) else {}
 	for idx, achId in ipairs(GameConfig.ACHIEVEMENT_ORDER) do
 		local spec = GameConfig.ACHIEVEMENTS[achId]
 		local btn = achRowBtns[achId]
@@ -2873,7 +2881,7 @@ task.defer(function()
 	ctrlRemote:FireServer("SetLanguage", currentLang)
 end)
 
-RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: any })
+RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: unknown })
 	lastPerksCache = perks
 	maxBlockQuota = tonumber(perks.MaxBlocks) or GameConfig.BASE_MAX_BLOCKS
 	if typeof(perks.MaterialColor) == "Color3" then
@@ -2902,20 +2910,24 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 
 	-- Đồng bộ Gara 4 Khe Bản Vẽ Cá Nhân từ Server
 	if type(perks.BlueprintSlots) == "table" then
+		local rawSlots = perks.BlueprintSlots :: { [unknown]: unknown }
 		for slotIdx = 1, GameConfig.BLUEPRINT_SLOT_COUNT do
-			local slotData = perks.BlueprintSlots[slotIdx]
+			local slotData = rawSlots[slotIdx]
 			if slotData == nil then
-				slotData = perks.BlueprintSlots[tostring(slotIdx)]
+				slotData = rawSlots[tostring(slotIdx)]
 			end
 			if type(slotData) == "table" then
-				savedSlots[slotIdx] = slotData
+				savedSlots[slotIdx] = (slotData :: unknown) :: { { number } }
 			else
 				savedSlots[slotIdx] = {}
 			end
 		end
 	end
-	if #savedSlots[1] < 3 and type(perks.SavedBlueprint) == "table" and #perks.SavedBlueprint >= 3 then
-		savedSlots[1] = perks.SavedBlueprint
+	if #savedSlots[1] < 3 and type(perks.SavedBlueprint) == "table" then
+		local savedBp = (perks.SavedBlueprint :: unknown) :: { { number } }
+		if #savedBp >= 3 then
+			savedSlots[1] = savedBp
+		end
 	end
 	refreshGarageSlotButtons()
 
@@ -2925,8 +2937,13 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 		if not userEditedCanvasBeforeSync then
 			if #savedSlots[1] >= 3 then
 				loadPresetIntoGrid(savedSlots[1], false)
-			elseif type(perks.SavedBlueprint) == "table" and #perks.SavedBlueprint >= 3 then
-				loadPresetIntoGrid(perks.SavedBlueprint, false)
+			elseif type(perks.SavedBlueprint) == "table" then
+				local savedBp = (perks.SavedBlueprint :: unknown) :: { { number } }
+				if #savedBp >= 3 then
+					loadPresetIntoGrid(savedBp, false)
+				else
+					refreshGridVisuals()
+				end
 			else
 				refreshGridVisuals()
 			end
@@ -2938,7 +2955,7 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 end)
 
-RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: any })
+RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: unknown })
 	local activeNow = (snap.HasActiveCart == true)
 	local meters = tonumber(snap.Meters) or 0
 	local elapsedNow = tonumber(snap.ElapsedSec) or 0
@@ -3109,13 +3126,13 @@ RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap:
 	cartDot.Position = UDim2.fromScale(ratio, 0.5)
 end)
 
-RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: any })
+RemotesInit.GetEvent("RunSummaryEvent").OnClientEvent:Connect(function(summary: { [string]: unknown })
 	if type(summary) == "table" then
 		showRunSummary(summary)
 	end
 end)
 
-RemotesInit.GetEvent("CopyRoomTopRequest").OnClientEvent:Connect(function(ownerName: any, bestM: any, shareCode: any)
+RemotesInit.GetEvent("CopyRoomTopRequest").OnClientEvent:Connect(function(ownerName: unknown, bestM: unknown, shareCode: unknown)
 	if typeof(shareCode) ~= "string" then
 		return
 	end

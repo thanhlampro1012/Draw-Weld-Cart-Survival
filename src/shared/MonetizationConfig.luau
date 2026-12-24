@@ -5,6 +5,20 @@ local MonetizationConfig = {}
 
 MonetizationConfig.DEV_FREE_TEST_IN_STUDIO = true
 
+export type GamepassSpec = {
+	Id: number,
+	DisplayName: string,
+	PriceRobux: number,
+	Description: string,
+}
+
+export type ProductSpec = {
+	Id: number,
+	DisplayName: string,
+	PriceRobux: number,
+	RewardAction: string,
+}
+
 MonetizationConfig.GAMEPASSES = {
 	TitaniumBlueprintVIP = {
 		Id = 0,
@@ -24,7 +38,7 @@ MonetizationConfig.GAMEPASSES = {
 		PriceRobux = 99,
 		Description = "Bánh xe bạn vẽ tự nâng cấp lên lốp Monster lớn bám dốc cực khỏe",
 	},
-}
+} :: { [string]: GamepassSpec }
 
 MonetizationConfig.PRODUCTS = {
 	MidRunFullRepairNitro = {
@@ -45,6 +59,6 @@ MonetizationConfig.PRODUCTS = {
 		PriceRobux = 89,
 		RewardAction = "Grant300Bolts",
 	},
-}
+} :: { [string]: ProductSpec }
 
 return MonetizationConfig

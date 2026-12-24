@@ -129,8 +129,8 @@ def main() -> int:
     run_step("Rojo Sourcemap", [rojo, "sourcemap", "default.project.json", "--output", "sourcemap.json"])
     run_step("Rojo Build MVP.rbxlx", [rojo, "build", "default.project.json", "--output", "Draw_Weld_Cart_Survival_MVP.rbxlx"])
     rebuild_package_rbxmx()
-    run_step("Verify Project", [sys.executable, os.path.join("tools", "verify_project.py")])
-    run_step("Game Logic & Physics Self-Test", [sys.executable, os.path.join("tools", "selftest_game.py")])
+    run_step("Verify Project", [sys.executable, "-X", "utf8", os.path.join("tools", "verify_project.py")])
+    run_step("Game Logic & Physics Self-Test", [sys.executable, "-X", "utf8", os.path.join("tools", "selftest_game.py")])
 
     selene = find_cli("selene")
     if selene:
