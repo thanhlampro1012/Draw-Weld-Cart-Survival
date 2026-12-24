@@ -7,6 +7,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -20,6 +21,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
+local WaypointController = require(script.Parent:WaitForChild("WaypointController"))
 
 local currentLang: Localization.LangCode = Localization.GetClientLang(localPlayer)
 localPlayer:SetAttribute("PreferredLang", currentLang)
@@ -35,6 +38,9 @@ gui.Parent = playerGui
 local uiScale = Instance.new("UIScale")
 uiScale.Parent = gui
 
+local settingsModalRef: Frame? = nil
+local titleCardRef: Frame? = nil
+
 local function refreshResponsiveScale()
 	local cam = Workspace.CurrentCamera
 	if not cam then
@@ -43,6 +49,14 @@ local function refreshResponsiveScale()
 	local vp = cam.ViewportSize
 	local minRatio = math.min(vp.X / 920, vp.Y / 530)
 	uiScale.Scale = math.clamp(minRatio, 0.68, 1.05)
+
+	local layout = HudLayout.compute(vp.X / uiScale.Scale, vp.Y / uiScale.Scale, UserInputService.TouchEnabled, 0)
+	if settingsModalRef then
+		settingsModalRef.Size = UDim2.fromOffset(layout.settingsModal.w, layout.settingsModal.h)
+	end
+	if titleCardRef then
+		titleCardRef.Size = UDim2.fromOffset(layout.titleCard.w, layout.titleCard.h)
+	end
 end
 
 local cameraConn: RBXScriptConnection? = nil
@@ -77,10 +91,17 @@ end
 -- Hệ thống Âm Thanh Phản Hồi UI/Xưởng, Nhạc Nền Động & Tắt Tiếng Toàn Cục qua SoundService:PlayLocalSound!
 local uiSfxMuted = false
 local musicMuted = false
+local bgmVolumeScale = 1.0
+local sfxVolumeScale = 1.0
+local reduceMotion = false
 localPlayer:SetAttribute("AudioMuted", false)
 localPlayer:SetAttribute("MusicMuted", false)
+localPlayer:SetAttribute("BgmVolumeScale", bgmVolumeScale)
+localPlayer:SetAttribute("SfxVolumeScale", sfxVolumeScale)
+localPlayer:SetAttribute("ReduceMotion", reduceMotion)
 local lastSfxClock: { [string]: number } = {}
 local uiSfxMap: { [string]: Sound } = {}
+local uiSfxBaseVol: { [string]: number } = {}
 local uiSfxDefaultSpeed: { [string]: number } = {}
 do
 	local sfxFolder = Instance.new("Folder")
@@ -100,12 +121,13 @@ do
 		s.PlaybackSpeed = d.Speed
 		s.Parent = sfxFolder
 		uiSfxMap[d.Key] = s
+		uiSfxBaseVol[d.Key] = d.Vol
 		uiSfxDefaultSpeed[d.Key] = d.Speed
 	end
 end
 
 local function playUiSfx(kind: string, pitchOverride: number?)
-	if uiSfxMuted then
+	if uiSfxMuted or sfxVolumeScale <= 0 then
 		return
 	end
 	local snd = uiSfxMap[kind]
@@ -118,6 +140,7 @@ local function playUiSfx(kind: string, pitchOverride: number?)
 		return
 	end
 	lastSfxClock[kind] = now
+	snd.Volume = (uiSfxBaseVol[kind] or 0.2) * sfxVolumeScale
 	snd.PlaybackSpeed = pitchOverride or uiSfxDefaultSpeed[kind] or 1.0
 	SoundService:PlayLocalSound(snd)
 end
@@ -139,13 +162,26 @@ topStroke.Parent = topBar
 
 local distHeader = Instance.new("TextLabel")
 distHeader.Position = UDim2.fromOffset(12, 4)
-distHeader.Size = UDim2.new(1, -24, 0, 22)
+distHeader.Size = UDim2.new(1, -50, 0, 22)
 distHeader.BackgroundTransparency = 1
 distHeader.Font = Enum.Font.GothamBold
 distHeader.TextScaled = true
 distHeader.TextColor3 = Color3.fromRGB(255, 225, 105)
 distHeader.Text = tr("QUÃNG ĐƯỜNG: 0 / 1000M  |  Xưởng Đóng Xe", "DISTANCE: 0 / 1000M  |  Workshop")
 distHeader.Parent = topBar
+
+local settingsBtn = Instance.new("TextButton")
+settingsBtn.Name = "SettingsButton"
+settingsBtn.AnchorPoint = Vector2.new(1, 0)
+settingsBtn.Position = UDim2.new(1, -10, 0, 3)
+settingsBtn.Size = UDim2.fromOffset(26, 22)
+settingsBtn.BackgroundColor3 = Color3.fromRGB(62, 78, 108)
+settingsBtn.Font = Enum.Font.GothamBlack
+settingsBtn.TextSize = 12
+settingsBtn.TextColor3 = Color3.fromRGB(238, 248, 255)
+settingsBtn.Text = "⚙"
+settingsBtn.Parent = topBar
+addCorner(settingsBtn, 6)
 
 local distHeaderConstraint = Instance.new("UITextSizeConstraint")
 distHeaderConstraint.MinTextSize = 9
@@ -690,7 +726,11 @@ guideToggleBtn.Parent = drawBoard
 addCorner(guideToggleBtn, 6)
 guideToggleBtn.Activated:Connect(function()
 	playUiSfx("Click", 2.2)
-	guideModal.Visible = not guideModal.Visible
+	local nextVisible = not guideModal.Visible
+	guideModal.Visible = nextVisible
+	if nextVisible and settingsModalRef then
+		settingsModalRef.Visible = false
+	end
 end)
 
 local toggleMusicBtn = Instance.new("TextButton")
@@ -2300,45 +2340,197 @@ local rowExtraGarage = addShopRow("[ỐC VÍT: 450] Mở Rộng Gara Khe 4 (Lưu
 	RemotesInit.GetEvent("BuyUpgradeRequest"):FireServer("ExtraGarageSlotUpgrade")
 end)
 
-local rowFlamePlasma = addShopRow("[ỐC VÍT: 180] Màu Lửa Nitro: Lửa Xanh Điện Tử", Color3.fromRGB(35, 120, 210), function()
+local shopPreviewCams: { { Cam: Camera, Dist: number, Height: number, Phase: number } } = {}
+
+local function addShopPreviewRow(
+	bg: Color3,
+	buildModelFn: (WorldModel) -> (),
+	phase: number,
+	cb: () -> ()
+): (TextButton, TextLabel)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -8, 0, 46)
+	b.BackgroundColor3 = bg
+	b.Text = ""
+	b.AutoButtonColor = true
+	shopOrderSeq += 1
+	b.LayoutOrder = shopOrderSeq
+	b.Parent = shopScroll
+	addCorner(b, 8)
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Position = UDim2.fromOffset(5, 4)
+	vp.Size = UDim2.fromOffset(44, 38)
+	vp.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+	vp.BorderSizePixel = 0
+	vp.Ambient = Color3.fromRGB(185, 200, 225)
+	vp.LightColor = Color3.fromRGB(255, 250, 240)
+	vp.LightDirection = Vector3.new(-1, -1.2, -1)
+	vp.Parent = b
+	addCorner(vp, 6)
+
+	local wm = Instance.new("WorldModel")
+	wm.Parent = vp
+	buildModelFn(wm)
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 42
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.35, 4.1), Vector3.zero)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	table.insert(shopPreviewCams, { Cam = cam, Dist = 4.1, Height = 1.35, Phase = phase })
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Position = UDim2.fromOffset(55, 2)
+	lbl.Size = UDim2.new(1, -63, 1, -4)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextWrapped = true
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.Text = ""
+	lbl.Parent = b
+
+	b.Activated:Connect(function()
+		playUiSfx("Click", 2.1)
+		cb()
+	end)
+	return b, lbl
+end
+
+local function buildFlamePreview(wm: WorldModel, skinId: string)
+	local spec = GameConfig.FLAME_SKINS[skinId] or GameConfig.FLAME_SKINS.ClassicOrange
+	local nozzle = Instance.new("Part")
+	nozzle.Shape = Enum.PartType.Cylinder
+	nozzle.Size = Vector3.new(0.85, 0.9, 0.9)
+	nozzle.Anchored = true
+	nozzle.Material = Enum.Material.Metal
+	nozzle.Color = Color3.fromRGB(58, 66, 82)
+	nozzle.CFrame = CFrame.new(-0.75, 0, 0)
+	nozzle.Parent = wm
+
+	local core = Instance.new("Part")
+	core.Shape = Enum.PartType.Ball
+	core.Size = Vector3.new(1.05, 0.85, 0.85)
+	core.Anchored = true
+	core.Material = Enum.Material.Neon
+	core.Color = spec.ColorStart
+	core.CFrame = CFrame.new(0.05, 0, 0)
+	core.Parent = wm
+
+	local tail = Instance.new("Part")
+	tail.Size = Vector3.new(1.15, 0.52, 0.52)
+	tail.Anchored = true
+	tail.Material = Enum.Material.Neon
+	tail.Color = spec.ColorEnd
+	tail.Transparency = 0.16
+	tail.CFrame = CFrame.new(0.75, 0, 0) * CFrame.Angles(math.rad(15), 0, 0)
+	tail.Parent = wm
+end
+
+local function buildPaintPreview(wm: WorldModel, themeId: string)
+	local spec = GameConfig.PAINT_THEMES[themeId] or GameConfig.PAINT_THEMES.DefaultMaterial
+	local chassis = Instance.new("Part")
+	chassis.Size = Vector3.new(2.2, 0.65, 1.15)
+	chassis.Anchored = true
+	chassis.Material = if spec.UseMaterialColor then Enum.Material.WoodPlanks else Enum.Material.SmoothPlastic
+	chassis.Color = spec.Color
+	chassis.CFrame = CFrame.new(0, 0.05, 0)
+	chassis.Parent = wm
+
+	local seat = Instance.new("Part")
+	seat.Size = Vector3.new(0.7, 0.65, 0.72)
+	seat.Anchored = true
+	seat.Material = Enum.Material.SmoothPlastic
+	seat.Color = Color3.fromRGB(250, 204, 48)
+	seat.CFrame = CFrame.new(-0.1, 0.68, 0)
+	seat.Parent = wm
+
+	for _, xOff in ipairs({ -0.78, 0.78 }) do
+		local wheel = Instance.new("Part")
+		wheel.Shape = Enum.PartType.Cylinder
+		wheel.Size = Vector3.new(0.42, 0.85, 0.85)
+		wheel.Anchored = true
+		wheel.Material = Enum.Material.Rubber
+		wheel.Color = Color3.fromRGB(34, 38, 46)
+		wheel.CFrame = CFrame.new(xOff, -0.35, 0.58) * CFrame.Angles(0, math.rad(90), 0)
+		wheel.Parent = wm
+	end
+end
+
+local flameLabelMap: { [string]: TextLabel } = {}
+local paintLabelMap: { [string]: TextLabel } = {}
+
+local rowFlamePlasma, lblFlamePlasma = addShopPreviewRow(Color3.fromRGB(35, 120, 210), function(wm)
+	buildFlamePreview(wm, "PlasmaBlue")
+end, 0.4, function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("PlasmaBlue")
 end)
+flameLabelMap.PlasmaBlue = lblFlamePlasma
 
-local rowFlameVoid = addShopRow("[ỐC VÍT: 340] Màu Lửa Nitro: Lửa Tím Không Gian", Color3.fromRGB(115, 50, 195), function()
+local rowFlameVoid, lblFlameVoid = addShopPreviewRow(Color3.fromRGB(115, 50, 195), function(wm)
+	buildFlamePreview(wm, "VoidPurple")
+end, 1.1, function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("VoidPurple")
 end)
+flameLabelMap.VoidPurple = lblFlameVoid
 
-local rowFlameEmerald = addShopRow("[ỐC VÍT: 520] Màu Lửa Nitro: Lửa Lục Bảo", Color3.fromRGB(30, 155, 85), function()
+local rowFlameEmerald, lblFlameEmerald = addShopPreviewRow(Color3.fromRGB(30, 155, 85), function(wm)
+	buildFlamePreview(wm, "EmeraldJet")
+end, 1.8, function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("EmeraldJet")
 end)
+flameLabelMap.EmeraldJet = lblFlameEmerald
 
-local rowFlameClassic = addShopRow("[ĐANG DÙNG] Màu Lửa Nitro: Lửa Cam Cổ Điển", Color3.fromRGB(185, 105, 35), function()
+local rowFlameClassic, lblFlameClassic = addShopPreviewRow(Color3.fromRGB(185, 105, 35), function(wm)
+	buildFlamePreview(wm, "ClassicOrange")
+end, 2.5, function()
 	RemotesInit.GetEvent("FlameSkinRequest"):FireServer("ClassicOrange")
 end)
+flameLabelMap.ClassicOrange = lblFlameClassic
 
-local rowPaintCyber = addShopRow("[ỐC VÍT: 220] Sơn Khung Xe: Sơn Xanh Cyber", Color3.fromRGB(32, 138, 165), function()
+local rowPaintCyber, lblPaintCyber = addShopPreviewRow(Color3.fromRGB(32, 138, 165), function(wm)
+	buildPaintPreview(wm, "CyberCyan")
+end, 0.6, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("CyberCyan")
 end)
+paintLabelMap.CyberCyan = lblPaintCyber
 
-local rowPaintCrimson = addShopRow("[ỐC VÍT: 380] Sơn Khung Xe: Sơn Đỏ Đua F1", Color3.fromRGB(175, 42, 48), function()
+local rowPaintCrimson, lblPaintCrimson = addShopPreviewRow(Color3.fromRGB(175, 42, 48), function(wm)
+	buildPaintPreview(wm, "CrimsonRacer")
+end, 1.3, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("CrimsonRacer")
 end)
+paintLabelMap.CrimsonRacer = lblPaintCrimson
 
-local rowPaintObsidian = addShopRow("[ỐC VÍT: 620] Sơn Khung Xe: Sơn Đen Carbon Neon", Color3.fromRGB(42, 50, 74), function()
+local rowPaintObsidian, lblPaintObsidian = addShopPreviewRow(Color3.fromRGB(42, 50, 74), function(wm)
+	buildPaintPreview(wm, "ObsidianNeon")
+end, 2.0, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("ObsidianNeon")
 end)
+paintLabelMap.ObsidianNeon = lblPaintObsidian
 
-local rowPaintSolar = addShopRow("[ỐC VÍT: 850] Sơn Khung Xe: Sơn Hoàng Kim Mặt Trời", Color3.fromRGB(185, 138, 28), function()
+local rowPaintSolar, lblPaintSolar = addShopPreviewRow(Color3.fromRGB(185, 138, 28), function(wm)
+	buildPaintPreview(wm, "SolarGold")
+end, 2.7, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("SolarGold")
 end)
+paintLabelMap.SolarGold = lblPaintSolar
 
-local rowPaintEmerald = addShopRow("[ỐC VÍT: 980] Sơn Khung Xe: Sơn Lục Bảo Plasma", Color3.fromRGB(28, 152, 98), function()
+local rowPaintEmerald, lblPaintEmerald = addShopPreviewRow(Color3.fromRGB(28, 152, 98), function(wm)
+	buildPaintPreview(wm, "PlasmaEmerald")
+end, 3.4, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("PlasmaEmerald")
 end)
+paintLabelMap.PlasmaEmerald = lblPaintEmerald
 
-local rowPaintDefault = addShopRow("[ĐANG DÙNG] Sơn Khung Xe: Màu Vật Liệu Gốc", Color3.fromRGB(122, 96, 66), function()
+local rowPaintDefault, lblPaintDefault = addShopPreviewRow(Color3.fromRGB(122, 96, 66), function(wm)
+	buildPaintPreview(wm, "DefaultMaterial")
+end, 4.1, function()
 	RemotesInit.GetEvent("PaintThemeRequest"):FireServer("DefaultMaterial")
 end)
+paintLabelMap.DefaultMaterial = lblPaintDefault
 
 local rowWarpProd = addShopRow(
 	tr("[ROBUX] Tên Lửa Đẩy Vọt +150M Qua Vực Đang Chạy", "[ROBUX] +150M Super Rocket Warp (Mid-Run Boost)"),
@@ -2409,6 +2601,9 @@ local function toggleDrawBoardSafe()
 	summaryCard.Visible = false
 	guideModal.Visible = false
 	shopModal.Visible = false
+	if settingsModalRef then
+		settingsModalRef.Visible = false
+	end
 	drawBoard.Visible = not drawBoard.Visible
 	if not drawBoard.Visible then
 		shareCodeInput:ReleaseFocus()
@@ -2426,6 +2621,9 @@ local function triggerRecallSafe()
 	summaryCard.Visible = false
 	shopModal.Visible = false
 	guideModal.Visible = false
+	if settingsModalRef then
+		settingsModalRef.Visible = false
+	end
 	drawBoard.Visible = true
 end
 
@@ -2436,6 +2634,9 @@ btnShop.Activated:Connect(function()
 	summaryCard.Visible = false
 	guideModal.Visible = false
 	drawBoard.Visible = false
+	if settingsModalRef then
+		settingsModalRef.Visible = false
+	end
 	shopModal.Visible = not shopModal.Visible
 	if not shopModal.Visible then
 		giftcodeInput:ReleaseFocus()
@@ -2616,18 +2817,19 @@ local function applyShopLanguageAndPerks(perks: { [string]: unknown }?)
 		else { ClassicOrange = true }
 	local equippedSkin = if type(p.EquippedFlameSkin) == "string" then p.EquippedFlameSkin else "ClassicOrange"
 	local flamePrefix = tr("Màu Lửa Nitro", "Nitro Flame")
-	local function updateFlameRow(btn: TextButton, skinId: string)
+	local function updateFlameRow(_btn: TextButton, skinId: string)
 		local spec = GameConfig.FLAME_SKINS[skinId]
-		if not spec then
+		local lbl = flameLabelMap[skinId]
+		if not spec or not lbl then
 			return
 		end
 		local localizedName = Localization.GetFlameSkinName(skinId, currentLang)
 		if equippedSkin == skinId then
-			btn.Text = string.format("%s %s: %s", tr("[ĐANG DÙNG]", "[EQUIPPED]"), flamePrefix, localizedName)
+			lbl.Text = string.format("%s %s: %s", tr("[ĐANG DÙNG]", "[EQUIPPED]"), flamePrefix, localizedName)
 		elseif ownedSkins[skinId] == true or spec.CostBolts == 0 then
-			btn.Text = string.format("%s %s: %s", tr("[TRANG BỊ]", "[EQUIP]"), flamePrefix, localizedName)
+			lbl.Text = string.format("%s %s: %s", tr("[TRANG BỊ]", "[EQUIP]"), flamePrefix, localizedName)
 		else
-			btn.Text = string.format("[%s: %d] %s: %s", boltTag, spec.CostBolts, flamePrefix, localizedName)
+			lbl.Text = string.format("[%s: %d] %s: %s", boltTag, spec.CostBolts, flamePrefix, localizedName)
 		end
 	end
 	updateFlameRow(rowFlamePlasma, "PlasmaBlue")
@@ -2641,18 +2843,19 @@ local function applyShopLanguageAndPerks(perks: { [string]: unknown }?)
 		else { DefaultMaterial = true }
 	local equippedPaint = if type(p.EquippedPaintTheme) == "string" then p.EquippedPaintTheme else "DefaultMaterial"
 	local paintPrefix = tr("Sơn Khung Xe", "Cart Paint")
-	local function updatePaintRow(btn: TextButton, themeId: string)
+	local function updatePaintRow(_btn: TextButton, themeId: string)
 		local spec = GameConfig.PAINT_THEMES[themeId]
-		if not spec then
+		local lbl = paintLabelMap[themeId]
+		if not spec or not lbl then
 			return
 		end
 		local localizedName = Localization.GetPaintThemeName(themeId, currentLang)
 		if equippedPaint == themeId then
-			btn.Text = string.format("%s %s: %s", tr("[ĐANG DÙNG]", "[EQUIPPED]"), paintPrefix, localizedName)
+			lbl.Text = string.format("%s %s: %s", tr("[ĐANG DÙNG]", "[EQUIPPED]"), paintPrefix, localizedName)
 		elseif ownedPaints[themeId] == true or spec.CostBolts == 0 then
-			btn.Text = string.format("%s %s: %s", tr("[TRANG BỊ]", "[EQUIP]"), paintPrefix, localizedName)
+			lbl.Text = string.format("%s %s: %s", tr("[TRANG BỊ]", "[EQUIP]"), paintPrefix, localizedName)
 		else
-			btn.Text = string.format("[%s: %d] %s: %s", boltTag, spec.CostBolts, paintPrefix, localizedName)
+			lbl.Text = string.format("[%s: %d] %s: %s", boltTag, spec.CostBolts, paintPrefix, localizedName)
 		end
 	end
 	updatePaintRow(rowPaintCyber, "CyberCyan")
@@ -2802,8 +3005,427 @@ local function applyShopLanguageAndPerks(perks: { [string]: unknown }?)
 	end
 end
 
+-- 8. Cài Đặt & Trợ Năng (SettingsModal, ZIndex = 22) + Màn Hình Chào Song Ngữ (TitleOverlay, ZIndex = 40)
+local settingsModal = Instance.new("Frame")
+settingsModal.Name = "PlayerSettingsModal"
+settingsModal.AnchorPoint = Vector2.new(0.5, 0.5)
+settingsModal.Position = UDim2.new(0.5, 0, 0.52, 0)
+settingsModal.Size = UDim2.fromOffset(420, 286)
+settingsModal.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+settingsModal.BackgroundTransparency = 0.04
+settingsModal.Visible = false
+settingsModal.ZIndex = 22
+settingsModal.Parent = gui
+settingsModalRef = settingsModal
+addCorner(settingsModal, 14)
+
+local setStroke = Instance.new("UIStroke")
+setStroke.Color = Color3.fromRGB(115, 210, 255)
+setStroke.Thickness = 1.8
+setStroke.Parent = settingsModal
+
+local setTitle = Instance.new("TextLabel")
+setTitle.Position = UDim2.fromOffset(14, 0)
+setTitle.Size = UDim2.new(1, -56, 0, 38)
+setTitle.BackgroundTransparency = 1
+setTitle.Font = Enum.Font.GothamBlack
+setTitle.TextSize = 14
+setTitle.TextXAlignment = Enum.TextXAlignment.Left
+setTitle.TextColor3 = Color3.fromRGB(185, 232, 255)
+setTitle.Text = tr("CÀI ĐẶT & TRỢ NĂNG", "SETTINGS & ACCESSIBILITY")
+setTitle.ZIndex = 23
+setTitle.Parent = settingsModal
+
+local setCloseBtn = Instance.new("TextButton")
+setCloseBtn.AnchorPoint = Vector2.new(1, 0)
+setCloseBtn.Position = UDim2.new(1, -8, 0, 6)
+setCloseBtn.Size = UDim2.fromOffset(30, 26)
+setCloseBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 55)
+setCloseBtn.Font = Enum.Font.GothamBold
+setCloseBtn.TextSize = 14
+setCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+setCloseBtn.Text = "X"
+setCloseBtn.ZIndex = 23
+setCloseBtn.Parent = settingsModal
+addCorner(setCloseBtn, 7)
+setCloseBtn.Activated:Connect(function()
+	settingsModal.Visible = false
+end)
+
+local function makeSettingsRow(rowIdx: number): Frame
+	local f = Instance.new("Frame")
+	f.Position = UDim2.fromOffset(14, 46 + (rowIdx - 1) * 56)
+	f.Size = UDim2.new(1, -28, 0, 48)
+	f.BackgroundColor3 = Color3.fromRGB(26, 34, 50)
+	f.ZIndex = 23
+	f.Parent = settingsModal
+	addCorner(f, 9)
+	return f
+end
+
+local setBgmRow = makeSettingsRow(1)
+local setBgmLbl = Instance.new("TextLabel")
+setBgmLbl.Position = UDim2.fromOffset(12, 0)
+setBgmLbl.Size = UDim2.new(0.46, 0, 1, 0)
+setBgmLbl.BackgroundTransparency = 1
+setBgmLbl.Font = Enum.Font.GothamBold
+setBgmLbl.TextSize = 12
+setBgmLbl.TextXAlignment = Enum.TextXAlignment.Left
+setBgmLbl.TextColor3 = Color3.fromRGB(230, 240, 255)
+setBgmLbl.Text = tr("Nhạc Nền (BGM)", "Music (BGM)")
+setBgmLbl.ZIndex = 24
+setBgmLbl.Parent = setBgmRow
+
+local btnBgmDown = Instance.new("TextButton")
+btnBgmDown.Position = UDim2.new(0.48, 0, 0.5, -16)
+btnBgmDown.Size = UDim2.fromOffset(48, 32)
+btnBgmDown.BackgroundColor3 = Color3.fromRGB(58, 72, 102)
+btnBgmDown.Font = Enum.Font.GothamBlack
+btnBgmDown.TextSize = 12
+btnBgmDown.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnBgmDown.Text = "-25%"
+btnBgmDown.ZIndex = 24
+btnBgmDown.Parent = setBgmRow
+addCorner(btnBgmDown, 7)
+
+local setBgmVal = Instance.new("TextLabel")
+setBgmVal.Position = UDim2.new(0.48, 52, 0, 0)
+setBgmVal.Size = UDim2.new(0.52, -108, 1, 0)
+setBgmVal.BackgroundTransparency = 1
+setBgmVal.Font = Enum.Font.GothamBlack
+setBgmVal.TextSize = 13
+setBgmVal.TextColor3 = Color3.fromRGB(125, 235, 255)
+setBgmVal.Text = "100%"
+setBgmVal.ZIndex = 24
+setBgmVal.Parent = setBgmRow
+
+local btnBgmUp = Instance.new("TextButton")
+btnBgmUp.AnchorPoint = Vector2.new(1, 0.5)
+btnBgmUp.Position = UDim2.new(1, -8, 0.5, 0)
+btnBgmUp.Size = UDim2.fromOffset(48, 32)
+btnBgmUp.BackgroundColor3 = Color3.fromRGB(48, 118, 152)
+btnBgmUp.Font = Enum.Font.GothamBlack
+btnBgmUp.TextSize = 12
+btnBgmUp.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnBgmUp.Text = "+25%"
+btnBgmUp.ZIndex = 24
+btnBgmUp.Parent = setBgmRow
+addCorner(btnBgmUp, 7)
+
+local setSfxRow = makeSettingsRow(2)
+local setSfxLbl = Instance.new("TextLabel")
+setSfxLbl.Position = UDim2.fromOffset(12, 0)
+setSfxLbl.Size = UDim2.new(0.46, 0, 1, 0)
+setSfxLbl.BackgroundTransparency = 1
+setSfxLbl.Font = Enum.Font.GothamBold
+setSfxLbl.TextSize = 12
+setSfxLbl.TextXAlignment = Enum.TextXAlignment.Left
+setSfxLbl.TextColor3 = Color3.fromRGB(230, 240, 255)
+setSfxLbl.Text = tr("Hiệu Ứng (SFX)", "Effects (SFX)")
+setSfxLbl.ZIndex = 24
+setSfxLbl.Parent = setSfxRow
+
+local btnSfxDown = Instance.new("TextButton")
+btnSfxDown.Position = UDim2.new(0.48, 0, 0.5, -16)
+btnSfxDown.Size = UDim2.fromOffset(48, 32)
+btnSfxDown.BackgroundColor3 = Color3.fromRGB(58, 72, 102)
+btnSfxDown.Font = Enum.Font.GothamBlack
+btnSfxDown.TextSize = 12
+btnSfxDown.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnSfxDown.Text = "-25%"
+btnSfxDown.ZIndex = 24
+btnSfxDown.Parent = setSfxRow
+addCorner(btnSfxDown, 7)
+
+local setSfxVal = Instance.new("TextLabel")
+setSfxVal.Position = UDim2.new(0.48, 52, 0, 0)
+setSfxVal.Size = UDim2.new(0.52, -108, 1, 0)
+setSfxVal.BackgroundTransparency = 1
+setSfxVal.Font = Enum.Font.GothamBlack
+setSfxVal.TextSize = 13
+setSfxVal.TextColor3 = Color3.fromRGB(125, 235, 255)
+setSfxVal.Text = "100%"
+setSfxVal.ZIndex = 24
+setSfxVal.Parent = setSfxRow
+
+local btnSfxUp = Instance.new("TextButton")
+btnSfxUp.AnchorPoint = Vector2.new(1, 0.5)
+btnSfxUp.Position = UDim2.new(1, -8, 0.5, 0)
+btnSfxUp.Size = UDim2.fromOffset(48, 32)
+btnSfxUp.BackgroundColor3 = Color3.fromRGB(48, 118, 152)
+btnSfxUp.Font = Enum.Font.GothamBlack
+btnSfxUp.TextSize = 12
+btnSfxUp.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnSfxUp.Text = "+25%"
+btnSfxUp.ZIndex = 24
+btnSfxUp.Parent = setSfxRow
+addCorner(btnSfxUp, 7)
+
+local setMotionRow = makeSettingsRow(3)
+local setMotionLbl = Instance.new("TextLabel")
+setMotionLbl.Position = UDim2.fromOffset(12, 0)
+setMotionLbl.Size = UDim2.new(0.62, 0, 1, 0)
+setMotionLbl.BackgroundTransparency = 1
+setMotionLbl.Font = Enum.Font.GothamBold
+setMotionLbl.TextSize = 12
+setMotionLbl.TextXAlignment = Enum.TextXAlignment.Left
+setMotionLbl.TextColor3 = Color3.fromRGB(230, 240, 255)
+setMotionLbl.Text = tr("Giảm Chuyển Động (Rung/Xoay)", "Reduce Motion (Shake/Spin)")
+setMotionLbl.ZIndex = 24
+setMotionLbl.Parent = setMotionRow
+
+local btnReduceMotion = Instance.new("TextButton")
+btnReduceMotion.AnchorPoint = Vector2.new(1, 0.5)
+btnReduceMotion.Position = UDim2.new(1, -8, 0.5, 0)
+btnReduceMotion.Size = UDim2.fromOffset(92, 32)
+btnReduceMotion.BackgroundColor3 = Color3.fromRGB(64, 76, 98)
+btnReduceMotion.Font = Enum.Font.GothamBlack
+btnReduceMotion.TextSize = 12
+btnReduceMotion.TextColor3 = Color3.fromRGB(240, 248, 255)
+btnReduceMotion.Text = tr("TẮT", "OFF")
+btnReduceMotion.ZIndex = 24
+btnReduceMotion.Parent = setMotionRow
+addCorner(btnReduceMotion, 7)
+
+local setQuickRow = makeSettingsRow(4)
+local btnSetGhost = Instance.new("TextButton")
+btnSetGhost.Position = UDim2.fromOffset(8, 8)
+btnSetGhost.Size = UDim2.new(0.5, -12, 0, 32)
+btnSetGhost.BackgroundColor3 = Color3.fromRGB(48, 128, 148)
+btnSetGhost.Font = Enum.Font.GothamBlack
+btnSetGhost.TextSize = 11
+btnSetGhost.TextColor3 = Color3.fromRGB(240, 248, 255)
+btnSetGhost.Text = ""
+btnSetGhost.ZIndex = 24
+btnSetGhost.Parent = setQuickRow
+addCorner(btnSetGhost, 7)
+
+local btnSetLang = Instance.new("TextButton")
+btnSetLang.Position = UDim2.new(0.5, 4, 0, 8)
+btnSetLang.Size = UDim2.new(0.5, -12, 0, 32)
+btnSetLang.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
+btnSetLang.Font = Enum.Font.GothamBlack
+btnSetLang.TextSize = 11
+btnSetLang.TextColor3 = Color3.fromRGB(240, 248, 255)
+btnSetLang.Text = ""
+btnSetLang.ZIndex = 24
+btnSetLang.Parent = setQuickRow
+addCorner(btnSetLang, 7)
+
+local function syncSettingsModalUi()
+	setTitle.Text = tr("CÀI ĐẶT & TRỢ NĂNG", "SETTINGS & ACCESSIBILITY")
+	setBgmLbl.Text = tr("Nhạc Nền (BGM)", "Music (BGM)")
+	setSfxLbl.Text = tr("Hiệu Ứng (SFX)", "Effects (SFX)")
+	setMotionLbl.Text = tr("Giảm Chuyển Động (Rung/Xoay)", "Reduce Motion (Shake/Spin)")
+	setBgmVal.Text = string.format("%d%%", math.floor(bgmVolumeScale * 100 + 0.5))
+	setSfxVal.Text = string.format("%d%%", math.floor(sfxVolumeScale * 100 + 0.5))
+	btnReduceMotion.Text = if reduceMotion then tr("BẬT", "ON") else tr("TẮT", "OFF")
+	btnReduceMotion.BackgroundColor3 = if reduceMotion then Color3.fromRGB(42, 158, 96) else Color3.fromRGB(64, 76, 98)
+	btnSetGhost.Text = if ghostHidden then tr("BÓNG MA: TẮT", "PB GHOST: OFF") else tr("BÓNG MA: BẬT", "PB GHOST: ON")
+	btnSetGhost.BackgroundColor3 = if ghostHidden then Color3.fromRGB(78, 72, 88) else Color3.fromRGB(48, 128, 148)
+	btnSetLang.Text = tr("NGÔN NGỮ: ", "LANG: ") .. (if currentLang == "vi" then "TIẾNG VIỆT" else "ENGLISH")
+end
+
+local function applyBgmScale(nextScale: number)
+	bgmVolumeScale = math.clamp(math.floor(nextScale * 100 + 0.5) / 100, 0, 1)
+	localPlayer:SetAttribute("BgmVolumeScale", bgmVolumeScale)
+	musicMuted = (bgmVolumeScale <= 0)
+	localPlayer:SetAttribute("MusicMuted", musicMuted)
+	toggleMusicBtn.BackgroundColor3 = if musicMuted then Color3.fromRGB(84, 62, 68) else Color3.fromRGB(58, 92, 142)
+	toggleMusicBtn.TextTransparency = if musicMuted then 0.45 else 0
+	syncSettingsModalUi()
+end
+
+local function applySfxScale(nextScale: number)
+	sfxVolumeScale = math.clamp(math.floor(nextScale * 100 + 0.5) / 100, 0, 1)
+	localPlayer:SetAttribute("SfxVolumeScale", sfxVolumeScale)
+	uiSfxMuted = (sfxVolumeScale <= 0)
+	localPlayer:SetAttribute("AudioMuted", uiSfxMuted)
+	muteSfxBtn.Text = if uiSfxMuted then "🔇" else "🔊"
+	muteSfxBtn.BackgroundColor3 = if uiSfxMuted then Color3.fromRGB(95, 55, 58) else Color3.fromRGB(45, 72, 108)
+	syncSettingsModalUi()
+	if sfxVolumeScale > 0 then
+		playUiSfx("Click", 2.15)
+	end
+end
+
+btnBgmDown.Activated:Connect(function()
+	applyBgmScale(bgmVolumeScale - 0.25)
+end)
+btnBgmUp.Activated:Connect(function()
+	applyBgmScale(bgmVolumeScale + 0.25)
+end)
+btnSfxDown.Activated:Connect(function()
+	applySfxScale(sfxVolumeScale - 0.25)
+end)
+btnSfxUp.Activated:Connect(function()
+	applySfxScale(sfxVolumeScale + 0.25)
+end)
+btnReduceMotion.Activated:Connect(function()
+	reduceMotion = not reduceMotion
+	localPlayer:SetAttribute("ReduceMotion", reduceMotion)
+	syncSettingsModalUi()
+	playUiSfx("Click", 2.05)
+end)
+btnSetGhost.Activated:Connect(function()
+	ghostHidden = not ghostHidden
+	localPlayer:SetAttribute("HidePersonalGhost", ghostHidden)
+	toggleGhostBtn.BackgroundColor3 = if ghostHidden then Color3.fromRGB(78, 72, 88) else Color3.fromRGB(48, 128, 148)
+	toggleGhostBtn.TextTransparency = if ghostHidden then 0.45 else 0
+	syncSettingsModalUi()
+	playUiSfx("Click", if ghostHidden then 1.85 else 2.25)
+end)
+
+settingsBtn.Activated:Connect(function()
+	playUiSfx("Click", 2.1)
+	local nextVisible = not settingsModal.Visible
+	settingsModal.Visible = nextVisible
+	if nextVisible then
+		shareCodeInput:ReleaseFocus()
+		giftcodeInput:ReleaseFocus()
+		shopModal.Visible = false
+		guideModal.Visible = false
+		syncSettingsModalUi()
+	end
+end)
+
+local titleReady = false
+local titleOverlay = Instance.new("Frame")
+titleOverlay.Name = "TitleOverlay"
+titleOverlay.Size = UDim2.fromScale(1, 1)
+titleOverlay.BackgroundColor3 = Color3.fromRGB(10, 14, 22)
+titleOverlay.BackgroundTransparency = 0.12
+titleOverlay.ZIndex = 40
+titleOverlay.Parent = gui
+
+local titleCard = Instance.new("Frame")
+titleCard.Name = "TitleCard"
+titleCard.AnchorPoint = Vector2.new(0.5, 0.5)
+titleCard.Position = UDim2.fromScale(0.5, 0.5)
+titleCard.Size = UDim2.fromOffset(430, 264)
+titleCard.BackgroundColor3 = Color3.fromRGB(18, 24, 36)
+titleCard.ZIndex = 41
+titleCard.Parent = titleOverlay
+titleCardRef = titleCard
+addCorner(titleCard, 16)
+
+local titleCardStroke = Instance.new("UIStroke")
+titleCardStroke.Color = Color3.fromRGB(85, 195, 255)
+titleCardStroke.Thickness = 2.4
+titleCardStroke.Parent = titleCard
+
+local titleLangBtn = Instance.new("TextButton")
+titleLangBtn.Name = "TitleLangToggleBtn"
+titleLangBtn.AnchorPoint = Vector2.new(1, 0)
+titleLangBtn.Position = UDim2.new(1, -12, 0, 12)
+titleLangBtn.Size = UDim2.fromOffset(56, 28)
+titleLangBtn.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
+titleLangBtn.Font = Enum.Font.GothamBlack
+titleLangBtn.TextSize = 11
+titleLangBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+titleLangBtn.Text = string.upper(currentLang)
+titleLangBtn.ZIndex = 42
+titleLangBtn.Parent = titleCard
+addCorner(titleLangBtn, 7)
+
+local titleHeading = Instance.new("TextLabel")
+titleHeading.Position = UDim2.fromOffset(18, 36)
+titleHeading.Size = UDim2.new(1, -36, 0, 44)
+titleHeading.BackgroundTransparency = 1
+titleHeading.Font = Enum.Font.GothamBlack
+titleHeading.TextScaled = true
+titleHeading.TextColor3 = Color3.fromRGB(255, 222, 88)
+titleHeading.Text = "DRAW & WELD CART SURVIVAL"
+titleHeading.ZIndex = 42
+titleHeading.Parent = titleCard
+
+local titleSub = Instance.new("TextLabel")
+titleSub.Position = UDim2.fromOffset(22, 86)
+titleSub.Size = UDim2.new(1, -44, 0, 46)
+titleSub.BackgroundTransparency = 1
+titleSub.Font = Enum.Font.GothamMedium
+titleSub.TextScaled = true
+titleSub.TextWrapped = true
+titleSub.TextColor3 = Color3.fromRGB(210, 232, 252)
+titleSub.Text = tr("Tự vẽ xe 2D -> 3D, vượt 5 quần xã & cán đích 1,000M!", "Draw your 2D -> 3D cart, survive 5 biomes & conquer 1,000M!")
+titleSub.ZIndex = 42
+titleSub.Parent = titleCard
+local titleSubCap = Instance.new("UITextSizeConstraint")
+titleSubCap.MinTextSize = 10
+titleSubCap.MaxTextSize = 14
+titleSubCap.Parent = titleSub
+
+local titleStatus = Instance.new("TextLabel")
+titleStatus.Position = UDim2.fromOffset(22, 142)
+titleStatus.Size = UDim2.new(1, -44, 0, 24)
+titleStatus.BackgroundTransparency = 1
+titleStatus.Font = Enum.Font.GothamBold
+titleStatus.TextScaled = true
+titleStatus.TextColor3 = Color3.fromRGB(125, 232, 255)
+titleStatus.Text = tr("Đang đồng bộ xưởng xe...", "Syncing workshop...")
+titleStatus.ZIndex = 42
+titleStatus.Parent = titleCard
+
+local titlePlayBtn = Instance.new("TextButton")
+titlePlayBtn.Name = "TitlePlayBtn"
+titlePlayBtn.AnchorPoint = Vector2.new(0.5, 1)
+titlePlayBtn.Position = UDim2.new(0.5, 0, 1, -22)
+titlePlayBtn.Size = UDim2.new(1, -56, 0, 48)
+titlePlayBtn.BackgroundColor3 = Color3.fromRGB(66, 80, 104)
+titlePlayBtn.Font = Enum.Font.GothamBlack
+titlePlayBtn.TextScaled = true
+titlePlayBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+titlePlayBtn.Text = tr("ĐANG TẢI...", "LOADING...")
+titlePlayBtn.ZIndex = 42
+titlePlayBtn.Parent = titleCard
+addCorner(titlePlayBtn, 12)
+local titlePlayCap = Instance.new("UITextSizeConstraint")
+titlePlayCap.MinTextSize = 13
+titlePlayCap.MaxTextSize = 18
+titlePlayCap.Parent = titlePlayBtn
+
+local function syncTitleUi()
+	titleLangBtn.Text = string.upper(currentLang)
+	titleSub.Text = tr("Tự vẽ xe 2D -> 3D, vượt 5 quần xã & cán đích 1,000M!", "Draw your 2D -> 3D cart, survive 5 biomes & conquer 1,000M!")
+	if titleReady then
+		titleStatus.Text = tr("Sẵn sàng chế tạo!", "Ready to build!")
+		titleStatus.TextColor3 = Color3.fromRGB(115, 250, 155)
+		titlePlayBtn.Text = tr("CHƠI NGAY", "PLAY NOW")
+		titlePlayBtn.BackgroundColor3 = Color3.fromRGB(40, 180, 102)
+	else
+		titleStatus.Text = tr("Đang đồng bộ xưởng xe...", "Syncing workshop...")
+		titleStatus.TextColor3 = Color3.fromRGB(125, 232, 255)
+		titlePlayBtn.Text = tr("ĐANG TẢI...", "LOADING...")
+		titlePlayBtn.BackgroundColor3 = Color3.fromRGB(66, 80, 104)
+	end
+end
+
+local function unlockTitleOverlay()
+	if not titleReady then
+		titleReady = true
+		syncTitleUi()
+	end
+end
+
+task.delay(5, unlockTitleOverlay)
+
+titlePlayBtn.Activated:Connect(function()
+	if not titleReady then
+		return
+	end
+	titleOverlay.Visible = false
+	playUiSfx("Click", 2.2)
+	WaypointController.update(currentLang, hasActiveCart, false, reduceMotion)
+end)
+
+refreshResponsiveScale()
+syncSettingsModalUi()
+syncTitleUi()
+
 local function refreshLanguageUI()
 	langToggleBtn.Text = string.upper(currentLang)
+	syncSettingsModalUi()
+	syncTitleUi()
 	guideTitle.Text = tr("MẸO CHẾ TẠO XE & BÍ KÍP 1,000M", "CART BUILDING & 1,000M TIPS")
 	for idx, pair in ipairs(guideLinePairs) do
 		local tl = guideLabelRefs[idx]
@@ -2864,17 +3486,22 @@ local function refreshLanguageUI()
 	end
 end
 
-langToggleBtn.Activated:Connect(function()
+local function switchLanguage()
 	currentLang = if currentLang == "vi" then "en" else "vi"
 	localPlayer:SetAttribute("PreferredLang", currentLang)
 	ctrlRemote:FireServer("SetLanguage", currentLang)
 	playUiSfx("Click", 2.25)
 	refreshLanguageUI()
+	WaypointController.update(currentLang, hasActiveCart, titleOverlay.Visible, reduceMotion)
 	showBanner(
 		tr("Đã chuyển ngôn ngữ sang TIẾNG VIỆT (VI)!", "Language switched to ENGLISH (EN)!"),
 		Color3.fromRGB(130, 235, 255)
 	)
-end)
+end
+
+langToggleBtn.Activated:Connect(switchLanguage)
+btnSetLang.Activated:Connect(switchLanguage)
+titleLangBtn.Activated:Connect(switchLanguage)
 
 applyShopLanguageAndPerks(nil)
 task.defer(function()
@@ -2882,6 +3509,7 @@ task.defer(function()
 end)
 
 RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { [string]: unknown })
+	unlockTitleOverlay()
 	lastPerksCache = perks
 	maxBlockQuota = tonumber(perks.MaxBlocks) or GameConfig.BASE_MAX_BLOCKS
 	if typeof(perks.MaterialColor) == "Color3" then
@@ -2956,6 +3584,7 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 end)
 
 RemotesInit.GetEvent("CartTelemetryUpdate").OnClientEvent:Connect(function(snap: { [string]: unknown })
+	unlockTitleOverlay()
 	local activeNow = (snap.HasActiveCart == true)
 	local meters = tonumber(snap.Meters) or 0
 	local elapsedNow = tonumber(snap.ElapsedSec) or 0
@@ -3164,4 +3793,27 @@ end)
 
 RemotesInit.GetEvent("GameBannerAlert").OnClientEvent:Connect(function(msg: string, col: Color3?)
 	showBanner(msg, col)
+end)
+
+local shopPreviewAngle = 0
+RunService.RenderStepped:Connect(function(dt: number)
+	if shopModal.Visible and not reduceMotion then
+		shopPreviewAngle += math.min(dt, 0.05) * 1.15
+		for _, entry in ipairs(shopPreviewCams) do
+			if entry.Cam.Parent then
+				local a = shopPreviewAngle + entry.Phase
+				entry.Cam.CFrame = CFrame.lookAt(
+					Vector3.new(math.sin(a) * entry.Dist, entry.Height, math.cos(a) * entry.Dist),
+					Vector3.zero
+				)
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while gui.Parent do
+		WaypointController.update(currentLang, hasActiveCart, titleOverlay.Visible, reduceMotion)
+		task.wait(0.25)
+	end
 end)

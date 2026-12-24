@@ -38,6 +38,9 @@ local activeEventId: string? = nil
 local cachedAtmo: Atmosphere? = Lighting:FindFirstChildOfClass("Atmosphere")
 local isAudioMuted = (localPlayer:GetAttribute("AudioMuted") == true)
 local isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
+local bgmVolumeScale = tonumber(localPlayer:GetAttribute("BgmVolumeScale")) or 1.0
+local sfxVolumeScale = tonumber(localPlayer:GetAttribute("SfxVolumeScale")) or 1.0
+local isReduceMotion = (localPlayer:GetAttribute("ReduceMotion") == true)
 
 -- Âm thanh Động Cơ DSP, Gió Rít DSP & Nhạc Nền Động BGM (khởi tạo 1 lần ngoài RenderStepped, ăn theo nút 🔊 & 🎵!)
 local engineHumSound = Instance.new("Sound")
@@ -88,7 +91,7 @@ local function applyMuteToSound(snd: Sound)
 		baseVol = snd.Volume
 		snd:SetAttribute("BaseVolume", baseVol)
 	end
-	snd.Volume = if isAudioMuted then 0 else baseVol
+	snd.Volume = if isAudioMuted then 0 else (baseVol * sfxVolumeScale)
 end
 
 local function syncCartSeatSoundsMute(seatPart: BasePart?)
@@ -133,6 +136,34 @@ localPlayer:GetAttributeChangedSignal("MusicMuted"):Connect(function()
 	if isMusicMuted then
 		bgmSound.Volume = 0
 	end
+end)
+
+localPlayer:GetAttributeChangedSignal("BgmVolumeScale"):Connect(function()
+	local v = tonumber(localPlayer:GetAttribute("BgmVolumeScale"))
+	bgmVolumeScale = if v then math.clamp(v, 0, 1) else 1.0
+	if bgmVolumeScale <= 0 then
+		bgmSound.Volume = 0
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("SfxVolumeScale"):Connect(function()
+	local v = tonumber(localPlayer:GetAttribute("SfxVolumeScale"))
+	sfxVolumeScale = if v then math.clamp(v, 0, 1) else 1.0
+	if sfxVolumeScale <= 0 then
+		engineHumSound.Volume = 0
+		windLoopSound.Volume = 0
+	end
+	if myCartSeatSynced and myCartSeatSynced.Parent then
+		for _, child in ipairs(myCartSeatSynced:GetChildren()) do
+			if child:IsA("Sound") then
+				applyMuteToSound(child)
+			end
+		end
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("ReduceMotion"):Connect(function()
+	isReduceMotion = (localPlayer:GetAttribute("ReduceMotion") == true)
 end)
 
 -- Hệ thống Bóng Ma Kỷ Lục Speedrun 100% cục bộ (0 độ trễ mạng, 0 tạo mới Instance trong RenderStepped!)
@@ -395,26 +426,39 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local cam = Workspace.CurrentCamera
 	if cam then
-		local eventFovBonus = if currentSpeed > 15 and (activeEventId == "OverchargeNitro" or activeEventId == "TailwindBoost") then 3 else 0
-		local draftFovBonus = if isDrafting then 4.5 else 0
-		local overdriveFovBonus = if isOverdriveRun and currentSpeed > 25 then 2.5 else 0
-		local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + overdriveFovBonus + boostPulse * 4.5, 70, 100)
-		cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.clamp(dt * 8.5, 0.04, 0.35)
+		if isReduceMotion then
+			cam.FieldOfView = 70
+		else
+			local eventFovBonus = if currentSpeed > 15 and (activeEventId == "OverchargeNitro" or activeEventId == "TailwindBoost") then 3 else 0
+			local draftFovBonus = if isDrafting then 4.5 else 0
+			local overdriveFovBonus = if isOverdriveRun and currentSpeed > 25 then 2.5 else 0
+			local targetFov = math.clamp(70 + (currentSpeed / 115) * 22 + eventFovBonus + draftFovBonus + overdriveFovBonus + boostPulse * 4.5, 70, 100)
+			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.clamp(dt * 8.5, 0.04, 0.35)
+		end
 	end
 
 	-- Hiệu ứng ánh sáng động nhẹ khi bứt tốc BoostStrip / Hút Gió / Nitro mạnh & cán đích 1,000M (0 tạo mới Instance!)
 	local blend = math.clamp(dt * 2.5, 0.02, 0.25)
 	if speedBloom then
-		local draftBloom = if isDrafting then 0.08 else 0
-		local targetBloom = 0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32
-		speedBloom.Intensity = speedBloom.Intensity + (targetBloom - speedBloom.Intensity) * math.clamp(dt * 8, 0.05, 0.35)
+		if isReduceMotion then
+			speedBloom.Intensity = 0.08
+		else
+			local draftBloom = if isDrafting then 0.08 else 0
+			local targetBloom = 0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32
+			speedBloom.Intensity = speedBloom.Intensity + (targetBloom - speedBloom.Intensity) * math.clamp(dt * 8, 0.05, 0.35)
+		end
 	end
 	if boostColorFx then
-		local targetBright = boostPulse * 0.06 + finishPulse * 0.08
-		local draftSat = if isDrafting then 0.06 else 0
-		local targetSat = math.clamp((currentSpeed - 70) / 260, 0, 0.12) + draftSat + boostPulse * 0.14 + finishPulse * 0.22
-		boostColorFx.Brightness = boostColorFx.Brightness + (targetBright - boostColorFx.Brightness) * math.clamp(dt * 8, 0.05, 0.35)
-		boostColorFx.Saturation = boostColorFx.Saturation + (targetSat - boostColorFx.Saturation) * math.clamp(dt * 8, 0.05, 0.35)
+		if isReduceMotion then
+			boostColorFx.Brightness = 0
+			boostColorFx.Saturation = 0
+		else
+			local targetBright = boostPulse * 0.06 + finishPulse * 0.08
+			local draftSat = if isDrafting then 0.06 else 0
+			local targetSat = math.clamp((currentSpeed - 70) / 260, 0, 0.12) + draftSat + boostPulse * 0.14 + finishPulse * 0.22
+			boostColorFx.Brightness = boostColorFx.Brightness + (targetBright - boostColorFx.Brightness) * math.clamp(dt * 8, 0.05, 0.35)
+			boostColorFx.Saturation = boostColorFx.Saturation + (targetSat - boostColorFx.Saturation) * math.clamp(dt * 8, 0.05, 0.35)
+		end
 	end
 
 	-- Chuyển mượt bầu khí quyển & ánh sáng cục bộ theo 5 Khu Địa Hình (0M -> 1,000M)
@@ -437,11 +481,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	if hum then
-		if now < impactShakeUntil then
+		if (not isReduceMotion) and now < impactShakeUntil then
 			local remain = (impactShakeUntil - now) / 0.24
 			local jolt = 0.22 * remain
 			hum.CameraOffset = Vector3.new(math.sin(now * 85) * jolt, math.cos(now * 79) * jolt, 0)
-		elseif hum.Sit and currentSpeed > 25 then
+		elseif (not isReduceMotion) and hum.Sit and currentSpeed > 25 then
 			local amp = math.clamp(currentSpeed / 130, 0.2, 1.0) * 0.06
 			hum.CameraOffset = Vector3.new(math.sin(now * 31) * amp, math.cos(now * 37) * amp, 0)
 		else
@@ -497,7 +541,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if not engineHumSound.IsPlaying then
 			engineHumSound:Play()
 		end
-		local targetEngVol = math.clamp((currentSpeed - 4) / 95, 0, 1) * 0.15
+		local targetEngVol = math.clamp((currentSpeed - 4) / 95, 0, 1) * 0.15 * sfxVolumeScale
 		local targetEngPitch = 0.55 + math.clamp(currentSpeed / 120, 0, 1) * 0.9 + (if isDrafting then 0.12 else 0)
 		engineHumSound.Volume = engineHumSound.Volume + (targetEngVol - engineHumSound.Volume) * audioLerp
 		engineHumSound.PlaybackSpeed = engineHumSound.PlaybackSpeed + (targetEngPitch - engineHumSound.PlaybackSpeed) * audioLerp
@@ -513,7 +557,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if not windLoopSound.IsPlaying then
 			windLoopSound:Play()
 		end
-		local targetWindVol = math.clamp((currentSpeed - 65) / 80, 0, 1) * 0.13
+		local targetWindVol = math.clamp((currentSpeed - 65) / 80, 0, 1) * 0.13 * sfxVolumeScale
 		local targetWindPitch = 1.92 + math.clamp((currentSpeed - 65) / 95, 0, 1) * 0.6
 		windLoopSound.Volume = windLoopSound.Volume + (targetWindVol - windLoopSound.Volume) * audioLerp
 		windLoopSound.PlaybackSpeed = windLoopSound.PlaybackSpeed + (targetWindPitch - windLoopSound.PlaybackSpeed) * audioLerp
@@ -531,7 +575,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			bgmSound:Play()
 		end
 		local intense = isSprintActive or isOverdriveRun or (hasActiveCart and currentSpeed > 85)
-		local targetBgmVol = if intense then 0.2 else (if hasActiveCart then 0.16 else 0.12)
+		local targetBgmVol = (if intense then 0.2 else (if hasActiveCart then 0.16 else 0.12)) * bgmVolumeScale
 		local targetBgmPitch = if isOverdriveRun then 1.07 elseif isSprintActive then 1.05 elseif hasActiveCart and currentSpeed > 85 then 1.03 else 1.0
 		bgmSound.Volume = bgmSound.Volume + (targetBgmVol - bgmSound.Volume) * math.clamp(dt * 3, 0.03, 0.2)
 		bgmSound.PlaybackSpeed = bgmSound.PlaybackSpeed + (targetBgmPitch - bgmSound.PlaybackSpeed) * math.clamp(dt * 3, 0.03, 0.2)

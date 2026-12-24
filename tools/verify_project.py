@@ -321,6 +321,22 @@ def main() -> int:
     else:
         print("[SKIP] Extra: luau-lsp (set LUAU_LSP_BIN & LUAU_DEFS)")
 
+    lune = env.get("LUNE_BIN")
+    if not (lune and Path(lune).exists()):
+        lune = shutil.which("lune", path=env["PATH"])
+    tests_entry = Path(ROOT) / "tests" / "run.luau"
+    if lune and tests_entry.exists():
+        r = subprocess.run([lune, "run", "tests/run.luau"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            print(f"[VERIFY FAILED] Lune layout tests:\n{r.stdout}\n{r.stderr}")
+            return 1
+        print(f"[PASS] Extra: {(r.stdout or '').strip()}")
+    elif args.release:
+        print("[VERIFY FAILED] RELEASE GATE BLOCKED: lune not found")
+        return 1
+    else:
+        print("[SKIP] Extra: lune (set LUNE_BIN)")
+
     # Release readiness & --release gate
     mon_clean = strip_comments_strings(mon_code)
     zero_ids = len(re.findall(r"\bId\s*=\s*0\b", mon_clean))
