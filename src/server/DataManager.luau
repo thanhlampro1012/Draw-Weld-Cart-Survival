@@ -14,6 +14,9 @@ local IS_STUDIO = RunService:IsStudio()
 local DATASTORE_NAME = "DrawWeldCart_Data_v1"
 local GLOBAL_BEST_DATASTORE_NAME = "DrawWeldCart_GlobalBestM_v1"
 local GLOBAL_SPEEDRUN_DATASTORE_NAME = "DrawWeldCart_GlobalSpeedrun_v1"
+local EFFECTIVE_DATASTORE_NAME = if IS_STUDIO then DATASTORE_NAME .. "_STUDIO" else DATASTORE_NAME
+local EFFECTIVE_GLOBAL_BEST_NAME = if IS_STUDIO then GLOBAL_BEST_DATASTORE_NAME .. "_STUDIO" else GLOBAL_BEST_DATASTORE_NAME
+local EFFECTIVE_GLOBAL_SPEEDRUN_NAME = if IS_STUDIO then GLOBAL_SPEEDRUN_DATASTORE_NAME .. "_STUDIO" else GLOBAL_SPEEDRUN_DATASTORE_NAME
 local DATA_SCHEMA_VERSION = 2
 local SESSION_LOCK_TTL_SEC = 300
 local CURRENT_JOB_ID = if #game.JobId > 0 then game.JobId else HttpService:GenerateGUID(false)
@@ -69,13 +72,13 @@ local store: GlobalDataStore? = nil
 local globalBestStore: OrderedDataStore? = nil
 local globalSpeedrunStore: OrderedDataStore? = nil
 pcall(function()
-	store = DataStoreService:GetDataStore(DATASTORE_NAME)
+	store = DataStoreService:GetDataStore(EFFECTIVE_DATASTORE_NAME)
 end)
 pcall(function()
-	globalBestStore = DataStoreService:GetOrderedDataStore(GLOBAL_BEST_DATASTORE_NAME)
+	globalBestStore = DataStoreService:GetOrderedDataStore(EFFECTIVE_GLOBAL_BEST_NAME)
 end)
 pcall(function()
-	globalSpeedrunStore = DataStoreService:GetOrderedDataStore(GLOBAL_SPEEDRUN_DATASTORE_NAME)
+	globalSpeedrunStore = DataStoreService:GetOrderedDataStore(EFFECTIVE_GLOBAL_SPEEDRUN_NAME)
 end)
 
 export type GlobalLeaderboardEntry = {
@@ -135,6 +138,12 @@ export type EngineerProfile = {
 local profiles: { [Player]: EngineerProfile } = {}
 local loadingPlayers: { [Player]: boolean } = {}
 local lockOwned: { [Player]: boolean } = {}
+local savingLocks: { [Player]: boolean } = {}
+local pendingSaveFlags: { [Player]: boolean } = {}
+local pendingReleaseFlags: { [Player]: boolean } = {}
+local lastSaveSuccess: { [Player]: boolean } = {}
+local closingPlayers: { [Player]: boolean } = {}
+local activeSaves = 0
 local lastFlushClock: { [Player]: number } = {}
 local pendingSaveScheduled: { [Player]: boolean } = {}
 local lastGlobalSubmitClock: { [Player]: number } = {}
@@ -570,6 +579,7 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 	if player.Parent ~= Players then
 		if lockOwned[player] and store then
 			local storeRef = store :: GlobalDataStore
+			activeSaves += 1
 			task.spawn(function()
 				pcall(function()
 					storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
@@ -589,6 +599,7 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 						return nil
 					end)
 				end)
+				activeSaves = math.max(0, activeSaves - 1)
 			end)
 		end
 		lockOwned[player] = nil
@@ -624,219 +635,269 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 		return false
 	end
 
+	-- Tuần tự hóa lệnh ghi DataStore theo từng người chơi để RequestSavePlayer không bao giờ race với ProcessReceipt/CleanupPlayer
+	if savingLocks[player] then
+		pendingSaveFlags[player] = true
+		if releaseLock == true then
+			pendingReleaseFlags[player] = true
+		end
+		local waitUntil = os.clock() + (if releaseLock == true then 18.0 else 5.0)
+		while savingLocks[player] and os.clock() < waitUntil do
+			task.wait(0.05)
+		end
+		return lastSaveSuccess[player] == true
+	end
+
+	savingLocks[player] = true
+	pendingSaveFlags[player] = nil
+	pendingReleaseFlags[player] = nil
+	lastSaveSuccess[player] = false
+	activeSaves += 1
+
 	local storeRef = store :: GlobalDataStore
 	local key = "Engineer_" .. tostring(player.UserId)
-	local cleanSaved = sanitizeSavedBlueprintFromStore(prof.SavedBlueprint)
-	local cleanSlots = sanitizeBlueprintSlotsFromStore(prof.BlueprintSlots, cleanSaved)
-	local cleanOwned, cleanEquipped = sanitizeFlameSkinsFromStore(prof.OwnedFlameSkins, prof.EquippedFlameSkin)
-	local cleanPaintOwned, cleanPaintEquipped = sanitizePaintThemesFromStore(prof.OwnedPaintThemes, prof.EquippedPaintTheme)
-	local cleanCodes = sanitizeRedeemedCodesFromStore(prof.RedeemedCodes)
-	local cleanOnboarding = sanitizeOnboardingStepsFromStore(prof.LoggedOnboardingSteps)
-	local cleanClaimedAch = sanitizeClaimedAchievementsFromStore(prof.ClaimedAchievements)
-	local cleanDayKey, cleanQuestProg, cleanQuestClaimed = sanitizeDailyQuestStateFromStore(
-		prof.DailyQuestDayKey,
-		prof.DailyQuestProgress,
-		prof.DailyQuestClaimed
-	)
-	local cleanWeekKey, cleanWeekProg, cleanWeekClaimed = sanitizeWeeklyChallengeFromStore(
-		prof.WeeklyChallengeWeekKey,
-		prof.WeeklyChallengeProgress,
-		prof.WeeklyChallengeClaimed
-	)
-	prof.SavedBlueprint = cleanSaved
-	prof.BlueprintSlots = cleanSlots
-	prof.OwnedFlameSkins = cleanOwned
-	prof.EquippedFlameSkin = cleanEquipped
-	prof.OwnedPaintThemes = cleanPaintOwned
-	prof.EquippedPaintTheme = cleanPaintEquipped
-	prof.RedeemedCodes = cleanCodes
-	prof.LoggedOnboardingSteps = cleanOnboarding
-	prof.ClaimedAchievements = cleanClaimedAch
-	prof.DailyQuestDayKey = cleanDayKey
-	prof.DailyQuestProgress = cleanQuestProg
-	prof.DailyQuestClaimed = cleanQuestClaimed
-	prof.WeeklyChallengeWeekKey = cleanWeekKey
-	prof.WeeklyChallengeProgress = cleanWeekProg
-	prof.WeeklyChallengeClaimed = cleanWeekClaimed
+	local finalOk = false
 
-	local payload: { [string]: unknown } = {
-		SchemaVersion = DATA_SCHEMA_VERSION,
-		SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = os.time() },
-		GoldBolts = prof.GoldBolts,
-		BestMeters = prof.BestMeters,
-		BestFinishTimeSec = prof.BestFinishTimeSec,
-		TotalLaunches = prof.TotalLaunches,
-		TotalRingsCollected = math.min(1000000, math.max(0, math.floor(prof.TotalRingsCollected))),
-		BestOverdriveMeters = math.min(1000, math.max(0, math.floor(prof.BestOverdriveMeters))),
-		TotalLikesReceived = math.min(1000000, math.max(0, math.floor(prof.TotalLikesReceived))),
-		HasIronFrame = prof.HasIronFrame,
-		HasInkUpgrade = prof.HasInkUpgrade,
-		HasTurboNitro = prof.HasTurboNitro,
-		HasExtraGarageSlot = prof.HasExtraGarageSlot,
-		HasTitaniumVIP = prof.HasTitaniumVIP,
-		HasDoubleBolts = prof.HasDoubleBolts,
-		HasMonsterWheels = prof.HasMonsterWheels,
-		SavedBlueprint = cleanSaved,
-		BlueprintSlots = cleanSlots,
-		OwnedFlameSkins = cleanOwned,
-		EquippedFlameSkin = cleanEquipped,
-		OwnedPaintThemes = cleanPaintOwned,
-		EquippedPaintTheme = cleanPaintEquipped,
-		RedeemedCodes = cleanCodes,
-		LoggedOnboardingSteps = cleanOnboarding,
-		ClaimedAchievements = cleanClaimedAch,
-		DailyQuestDayKey = cleanDayKey,
-		DailyQuestProgress = cleanQuestProg,
-		DailyQuestClaimed = cleanQuestClaimed,
-		WeeklyChallengeWeekKey = cleanWeekKey,
-		WeeklyChallengeProgress = cleanWeekProg,
-		WeeklyChallengeClaimed = cleanWeekClaimed,
-		LoginStreakCount = math.max(0, math.floor(prof.LoginStreakCount)),
-		LastLoginClaimDayKey = math.max(0, math.floor(prof.LastLoginClaimDayKey)),
-		ProcessedReceipts = table.clone(prof.ProcessedReceipts),
-	}
+	repeat
+		local shouldRelease = (releaseLock == true) or (pendingReleaseFlags[player] == true)
+		pendingSaveFlags[player] = nil
+		pendingReleaseFlags[player] = nil
+		local curProf = profiles[player]
+		if not curProf then
+			break
+		end
 
-	local lockStolen = false
-	for _ = 1, 3 do
-		local ok = pcall(function()
-			storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
-				lockStolen = false
-				local nowSec = os.time()
-				local merged = table.clone(payload)
-				if type(oldRaw) == "table" then
-					local oldData = oldRaw :: { [string]: unknown }
-					local oldLock = oldData.SessionLock
-					if type(oldLock) == "table" then
-						local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
-						local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
-						local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
-						if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
-							lockStolen = true
-							return nil
-						end
-					end
+		local cleanSaved = sanitizeSavedBlueprintFromStore(curProf.SavedBlueprint)
+		local cleanSlots = sanitizeBlueprintSlotsFromStore(curProf.BlueprintSlots, cleanSaved)
+		local cleanOwned, cleanEquipped = sanitizeFlameSkinsFromStore(curProf.OwnedFlameSkins, curProf.EquippedFlameSkin)
+		local cleanPaintOwned, cleanPaintEquipped = sanitizePaintThemesFromStore(curProf.OwnedPaintThemes, curProf.EquippedPaintTheme)
+		local cleanCodes = sanitizeRedeemedCodesFromStore(curProf.RedeemedCodes)
+		local cleanOnboarding = sanitizeOnboardingStepsFromStore(curProf.LoggedOnboardingSteps)
+		local cleanClaimedAch = sanitizeClaimedAchievementsFromStore(curProf.ClaimedAchievements)
+		local cleanDayKey, cleanQuestProg, cleanQuestClaimed = sanitizeDailyQuestStateFromStore(
+			curProf.DailyQuestDayKey,
+			curProf.DailyQuestProgress,
+			curProf.DailyQuestClaimed
+		)
+		local cleanWeekKey, cleanWeekProg, cleanWeekClaimed = sanitizeWeeklyChallengeFromStore(
+			curProf.WeeklyChallengeWeekKey,
+			curProf.WeeklyChallengeProgress,
+			curProf.WeeklyChallengeClaimed
+		)
+		curProf.SavedBlueprint = cleanSaved
+		curProf.BlueprintSlots = cleanSlots
+		curProf.OwnedFlameSkins = cleanOwned
+		curProf.EquippedFlameSkin = cleanEquipped
+		curProf.OwnedPaintThemes = cleanPaintOwned
+		curProf.EquippedPaintTheme = cleanPaintEquipped
+		curProf.RedeemedCodes = cleanCodes
+		curProf.LoggedOnboardingSteps = cleanOnboarding
+		curProf.ClaimedAchievements = cleanClaimedAch
+		curProf.DailyQuestDayKey = cleanDayKey
+		curProf.DailyQuestProgress = cleanQuestProg
+		curProf.DailyQuestClaimed = cleanQuestClaimed
+		curProf.WeeklyChallengeWeekKey = cleanWeekKey
+		curProf.WeeklyChallengeProgress = cleanWeekProg
+		curProf.WeeklyChallengeClaimed = cleanWeekClaimed
 
-					merged.BestMeters = math.max(prof.BestMeters, math.max(0, math.floor(tonumber(oldData.BestMeters) or 0)))
-					merged.TotalLaunches = math.max(prof.TotalLaunches, math.max(0, math.floor(tonumber(oldData.TotalLaunches) or 0)))
-					merged.TotalRingsCollected = math.min(
-						1000000,
-						math.max(math.floor(prof.TotalRingsCollected), math.max(0, math.floor(tonumber(oldData.TotalRingsCollected) or 0)))
-					)
-					merged.BestOverdriveMeters = math.min(
-						1000,
-						math.max(math.floor(prof.BestOverdriveMeters), math.max(0, math.floor(tonumber(oldData.BestOverdriveMeters) or 0)))
-					)
-					merged.TotalLikesReceived = math.min(
-						1000000,
-						math.max(math.floor(prof.TotalLikesReceived), math.max(0, math.floor(tonumber(oldData.TotalLikesReceived) or 0)))
-					)
-					local oldFinish = tonumber(oldData.BestFinishTimeSec)
-					if oldFinish and oldFinish >= 5 and oldFinish <= 3600 then
-						local roundedOld = math.floor(oldFinish * 100 + 0.5) / 100
-						if prof.BestFinishTimeSec <= 0 or roundedOld < prof.BestFinishTimeSec then
-							merged.BestFinishTimeSec = roundedOld
-						end
-					end
+		local payload: { [string]: unknown } = {
+			SchemaVersion = DATA_SCHEMA_VERSION,
+			SessionLock = if shouldRelease then nil else { jobId = CURRENT_JOB_ID, lockedAt = os.time() },
+			GoldBolts = curProf.GoldBolts,
+			BestMeters = curProf.BestMeters,
+			BestFinishTimeSec = curProf.BestFinishTimeSec,
+			TotalLaunches = curProf.TotalLaunches,
+			TotalRingsCollected = math.min(1000000, math.max(0, math.floor(curProf.TotalRingsCollected))),
+			BestOverdriveMeters = math.min(1000, math.max(0, math.floor(curProf.BestOverdriveMeters))),
+			TotalLikesReceived = math.min(1000000, math.max(0, math.floor(curProf.TotalLikesReceived))),
+			HasIronFrame = curProf.HasIronFrame,
+			HasInkUpgrade = curProf.HasInkUpgrade,
+			HasTurboNitro = curProf.HasTurboNitro,
+			HasExtraGarageSlot = curProf.HasExtraGarageSlot,
+			HasTitaniumVIP = curProf.HasTitaniumVIP,
+			HasDoubleBolts = curProf.HasDoubleBolts,
+			HasMonsterWheels = curProf.HasMonsterWheels,
+			SavedBlueprint = cleanSaved,
+			BlueprintSlots = cleanSlots,
+			OwnedFlameSkins = cleanOwned,
+			EquippedFlameSkin = cleanEquipped,
+			OwnedPaintThemes = cleanPaintOwned,
+			EquippedPaintTheme = cleanPaintEquipped,
+			RedeemedCodes = cleanCodes,
+			LoggedOnboardingSteps = cleanOnboarding,
+			ClaimedAchievements = cleanClaimedAch,
+			DailyQuestDayKey = cleanDayKey,
+			DailyQuestProgress = cleanQuestProg,
+			DailyQuestClaimed = cleanQuestClaimed,
+			WeeklyChallengeWeekKey = cleanWeekKey,
+			WeeklyChallengeProgress = cleanWeekProg,
+			WeeklyChallengeClaimed = cleanWeekClaimed,
+			LoginStreakCount = math.max(0, math.floor(curProf.LoginStreakCount)),
+			LastLoginClaimDayKey = math.max(0, math.floor(curProf.LastLoginClaimDayKey)),
+			ProcessedReceipts = table.clone(curProf.ProcessedReceipts),
+		}
 
-					merged.HasIronFrame = prof.HasIronFrame or (oldData.HasIronFrame == true)
-					merged.HasInkUpgrade = prof.HasInkUpgrade or (oldData.HasInkUpgrade == true)
-					merged.HasTurboNitro = prof.HasTurboNitro or (oldData.HasTurboNitro == true)
-					merged.HasExtraGarageSlot = prof.HasExtraGarageSlot or (oldData.HasExtraGarageSlot == true)
-					merged.HasTitaniumVIP = prof.HasTitaniumVIP or (oldData.HasTitaniumVIP == true)
-					merged.HasDoubleBolts = prof.HasDoubleBolts or (oldData.HasDoubleBolts == true)
-					merged.HasMonsterWheels = prof.HasMonsterWheels or (oldData.HasMonsterWheels == true)
-
-					local mergedFlames = table.clone(cleanOwned)
-					if type(oldData.OwnedFlameSkins) == "table" then
-						for k, v in pairs(oldData.OwnedFlameSkins :: { [unknown]: unknown }) do
-							if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
-								mergedFlames[k] = true
+		finalOk = false
+		local lockStolen = false
+		for _ = 1, 3 do
+			local ok = pcall(function()
+				storeRef:UpdateAsync(key, function(oldRaw: unknown): unknown
+					lockStolen = false
+					local nowSec = os.time()
+					local merged = table.clone(payload)
+					if type(oldRaw) == "table" then
+						local oldData = oldRaw :: { [string]: unknown }
+						local oldLock = oldData.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId else ""
+							local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt else 0
+							if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+								lockStolen = true
+								return nil
 							end
 						end
-					end
-					merged.OwnedFlameSkins = mergedFlames
 
-					local mergedPaints = table.clone(cleanPaintOwned)
-					if type(oldData.OwnedPaintThemes) == "table" then
-						for k, v in pairs(oldData.OwnedPaintThemes :: { [unknown]: unknown }) do
-							if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
-								mergedPaints[k] = true
+						merged.BestMeters = math.max(curProf.BestMeters, math.max(0, math.floor(tonumber(oldData.BestMeters) or 0)))
+						merged.TotalLaunches = math.max(curProf.TotalLaunches, math.max(0, math.floor(tonumber(oldData.TotalLaunches) or 0)))
+						merged.TotalRingsCollected = math.min(
+							1000000,
+							math.max(math.floor(curProf.TotalRingsCollected), math.max(0, math.floor(tonumber(oldData.TotalRingsCollected) or 0)))
+						)
+						merged.BestOverdriveMeters = math.min(
+							1000,
+							math.max(math.floor(curProf.BestOverdriveMeters), math.max(0, math.floor(tonumber(oldData.BestOverdriveMeters) or 0)))
+						)
+						merged.TotalLikesReceived = math.min(
+							1000000,
+							math.max(math.floor(curProf.TotalLikesReceived), math.max(0, math.floor(tonumber(oldData.TotalLikesReceived) or 0)))
+						)
+						local oldFinish = tonumber(oldData.BestFinishTimeSec)
+						if oldFinish and oldFinish >= 5 and oldFinish <= 3600 then
+							local roundedOld = math.floor(oldFinish * 100 + 0.5) / 100
+							if curProf.BestFinishTimeSec <= 0 or roundedOld < curProf.BestFinishTimeSec then
+								merged.BestFinishTimeSec = roundedOld
 							end
 						end
-					end
-					merged.OwnedPaintThemes = mergedPaints
 
-					local mergedCodes = table.clone(cleanCodes)
-					if type(oldData.RedeemedCodes) == "table" then
-						for k, v in pairs(oldData.RedeemedCodes :: { [unknown]: unknown }) do
-							if type(k) == "string" and #k > 0 and #k <= 32 and v == true then
-								mergedCodes[string.upper(k)] = true
-							end
-						end
-					end
-					merged.RedeemedCodes = mergedCodes
+						merged.HasIronFrame = curProf.HasIronFrame or (oldData.HasIronFrame == true)
+						merged.HasInkUpgrade = curProf.HasInkUpgrade or (oldData.HasInkUpgrade == true)
+						merged.HasTurboNitro = curProf.HasTurboNitro or (oldData.HasTurboNitro == true)
+						merged.HasExtraGarageSlot = curProf.HasExtraGarageSlot or (oldData.HasExtraGarageSlot == true)
+						merged.HasTitaniumVIP = curProf.HasTitaniumVIP or (oldData.HasTitaniumVIP == true)
+						merged.HasDoubleBolts = curProf.HasDoubleBolts or (oldData.HasDoubleBolts == true)
+						merged.HasMonsterWheels = curProf.HasMonsterWheels or (oldData.HasMonsterWheels == true)
 
-					local mergedSteps = table.clone(cleanOnboarding)
-					if type(oldData.LoggedOnboardingSteps) == "table" then
-						for k, v in pairs(oldData.LoggedOnboardingSteps :: { [unknown]: unknown }) do
-							if type(k) == "string" and #k > 0 and #k <= 48 and v == true then
-								mergedSteps[k] = true
+						local mergedFlames = table.clone(cleanOwned)
+						if type(oldData.OwnedFlameSkins) == "table" then
+							for k, v in pairs(oldData.OwnedFlameSkins :: { [unknown]: unknown }) do
+								if type(k) == "string" and v == true and VALID_FLAME_SKINS[k] then
+									mergedFlames[k] = true
+								end
 							end
 						end
-					end
-					merged.LoggedOnboardingSteps = mergedSteps
+						merged.OwnedFlameSkins = mergedFlames
 
-					local mergedAchs = table.clone(cleanClaimedAch)
-					if type(oldData.ClaimedAchievements) == "table" then
-						for k, v in pairs(oldData.ClaimedAchievements :: { [unknown]: unknown }) do
-							if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
-								mergedAchs[k] = true
+						local mergedPaints = table.clone(cleanPaintOwned)
+						if type(oldData.OwnedPaintThemes) == "table" then
+							for k, v in pairs(oldData.OwnedPaintThemes :: { [unknown]: unknown }) do
+								if type(k) == "string" and v == true and VALID_PAINT_THEMES[k] then
+									mergedPaints[k] = true
+								end
 							end
 						end
-					end
-					merged.ClaimedAchievements = mergedAchs
+						merged.OwnedPaintThemes = mergedPaints
 
-					if type(oldData.ProcessedReceipts) == "table" then
-						local combined: { string } = {}
-						local seen: { [string]: boolean } = {}
-						for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
-							if type(rId) == "string" and not seen[rId] then
-								seen[rId] = true
-								table.insert(combined, rId)
+						local mergedCodes = table.clone(cleanCodes)
+						if type(oldData.RedeemedCodes) == "table" then
+							for k, v in pairs(oldData.RedeemedCodes :: { [unknown]: unknown }) do
+								if type(k) == "string" and #k > 0 and #k <= 32 and v == true then
+									mergedCodes[string.upper(k)] = true
+								end
 							end
 						end
-						for _, rId in ipairs(prof.ProcessedReceipts) do
-							if not seen[rId] then
-								seen[rId] = true
-								table.insert(combined, rId)
+						merged.RedeemedCodes = mergedCodes
+
+						local mergedSteps = table.clone(cleanOnboarding)
+						if type(oldData.LoggedOnboardingSteps) == "table" then
+							for k, v in pairs(oldData.LoggedOnboardingSteps :: { [unknown]: unknown }) do
+								if type(k) == "string" and #k > 0 and #k <= 48 and v == true then
+									mergedSteps[k] = true
+								end
 							end
 						end
-						while #combined > MAX_SAVED_RECEIPTS do
-							table.remove(combined, 1)
+						merged.LoggedOnboardingSteps = mergedSteps
+
+						local mergedAchs = table.clone(cleanClaimedAch)
+						if type(oldData.ClaimedAchievements) == "table" then
+							for k, v in pairs(oldData.ClaimedAchievements :: { [unknown]: unknown }) do
+								if type(k) == "string" and VALID_ACHIEVEMENTS[k] and v == true then
+									mergedAchs[k] = true
+								end
+							end
 						end
-						merged.ProcessedReceipts = combined
+						merged.ClaimedAchievements = mergedAchs
+
+						if type(oldData.ProcessedReceipts) == "table" then
+							local combined: { string } = {}
+							local seen: { [string]: boolean } = {}
+							for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
+								if type(rId) == "string" and not seen[rId] then
+									seen[rId] = true
+									table.insert(combined, rId)
+								end
+							end
+							for _, rId in ipairs(curProf.ProcessedReceipts) do
+								if not seen[rId] then
+									seen[rId] = true
+									table.insert(combined, rId)
+								end
+							end
+							while #combined > MAX_SAVED_RECEIPTS do
+								table.remove(combined, 1)
+							end
+							merged.ProcessedReceipts = combined
+						end
 					end
-				end
-				merged.SchemaVersion = DATA_SCHEMA_VERSION
-				merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
-				return merged
+					merged.SchemaVersion = DATA_SCHEMA_VERSION
+					merged.SessionLock = if shouldRelease then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+					return merged
+				end)
 			end)
-		end)
-		if lockStolen then
-			lockOwned[player] = false
-			return false
-		end
-		if ok then
-			if releaseLock == true then
+			if lockStolen then
 				lockOwned[player] = false
-				prof.SessionLock = nil
+				finalOk = false
+				break
 			end
-			lastFlushClock[player] = os.clock()
-			return true
+			if ok then
+				finalOk = true
+				if shouldRelease then
+					lockOwned[player] = false
+					curProf.SessionLock = nil
+				end
+				lastFlushClock[player] = os.clock()
+				break
+			end
+			task.wait(0.4)
 		end
-		task.wait(0.4)
+		lastSaveSuccess[player] = finalOk
+		if shouldRelease or lockStolen then
+			break
+		end
+	until not pendingSaveFlags[player] and not pendingReleaseFlags[player]
+
+	activeSaves = math.max(0, activeSaves - 1)
+	savingLocks[player] = nil
+	pendingSaveFlags[player] = nil
+	pendingReleaseFlags[player] = nil
+	if closingPlayers[player] then
+		profiles[player] = nil
+		loadingPlayers[player] = nil
+		lockOwned[player] = nil
+		lastSaveSuccess[player] = nil
+		closingPlayers[player] = nil
 	end
-	return false
+	return finalOk
 end
 
 function DataManager.RequestSavePlayer(player: Player)
@@ -1584,7 +1645,19 @@ function DataManager.MarkReceiptProcessed(player: Player, purchaseId: string)
 	end
 end
 
+function DataManager.UnmarkReceiptProcessed(player: Player, purchaseId: string)
+	local prof = profiles[player]
+	if not prof then
+		return
+	end
+	local idx = table.find(prof.ProcessedReceipts, purchaseId)
+	if idx then
+		table.remove(prof.ProcessedReceipts, idx)
+	end
+end
+
 function DataManager.CleanupPlayer(player: Player)
+	closingPlayers[player] = true
 	local prof = profiles[player]
 	if prof and prof.BestMeters >= 10 then
 		DataManager.SubmitGlobalBestMeters(player, prof.BestMeters, true)
@@ -1593,9 +1666,16 @@ function DataManager.CleanupPlayer(player: Player)
 		DataManager.SubmitGlobalSpeedrunTime(player, prof.BestFinishTimeSec, true)
 	end
 	DataManager.SavePlayer(player, true)
-	profiles[player] = nil
-	loadingPlayers[player] = nil
-	lockOwned[player] = nil
+	if not savingLocks[player] then
+		profiles[player] = nil
+		loadingPlayers[player] = nil
+		lockOwned[player] = nil
+		savingLocks[player] = nil
+		pendingSaveFlags[player] = nil
+		pendingReleaseFlags[player] = nil
+		lastSaveSuccess[player] = nil
+		closingPlayers[player] = nil
+	end
 	lastFlushClock[player] = nil
 	pendingSaveScheduled[player] = nil
 	lastGlobalSubmitClock[player] = nil
@@ -1617,9 +1697,20 @@ function DataManager.Init()
 	end)
 
 	game:BindToClose(function()
-		local list = Players:GetPlayers()
-		local remaining = #list
-		for _, plr in ipairs(list) do
+		local targets: { Player } = {}
+		local seenIds: { [number]: boolean } = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			seenIds[plr.UserId] = true
+			table.insert(targets, plr)
+		end
+		for plr in pairs(profiles) do
+			if not seenIds[plr.UserId] then
+				seenIds[plr.UserId] = true
+				table.insert(targets, plr)
+			end
+		end
+		local remaining = #targets
+		for _, plr in ipairs(targets) do
 			task.spawn(function()
 				local prof = profiles[plr]
 				if prof then
@@ -1634,8 +1725,8 @@ function DataManager.Init()
 				remaining -= 1
 			end)
 		end
-		local deadline = os.clock() + (if RunService:IsStudio() then 1.5 else 8.0)
-		while remaining > 0 and os.clock() < deadline do
+		local deadline = os.clock() + (if RunService:IsStudio() then 1.5 else 10.0)
+		while (remaining > 0 or activeSaves > 0) and os.clock() < deadline do
 			task.wait(0.1)
 		end
 	end)

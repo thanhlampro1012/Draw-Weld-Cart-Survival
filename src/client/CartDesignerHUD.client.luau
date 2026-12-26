@@ -2689,6 +2689,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gp: boolean)
 	if gp then
 		return
 	end
+	local ov = gui:FindFirstChild("TitleOverlay")
+	if ov and ov:IsA("GuiObject") and ov.Visible then
+		return
+	end
 	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.DPadUp then
 		toggleDrawBoardSafe()
 	elseif input.KeyCode == Enum.KeyCode.F then
