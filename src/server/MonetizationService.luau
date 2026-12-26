@@ -61,7 +61,7 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		MaxBlocks = maxBlocks,
 		MaterialName = matSpec.DisplayName,
 		MaterialColor = previewColor,
-		GoldBolts = prof.GoldBolts,
+		GoldBolts = DataManager.GetAvailableBolts(player),
 		BestMeters = math.floor(prof.BestMeters),
 		BestFinishTimeSec = prof.BestFinishTimeSec,
 		HasIron = prof.HasIronFrame,
@@ -251,11 +251,12 @@ function MonetizationService.Init()
 		end
 
 		if not DataManager.SpendBolts(player, spec.CostBolts) then
+			local avail = DataManager.GetAvailableBolts(player)
 			Localization.SendBanner(
 				bannerRemote,
 				player,
-				string.format("Chưa đủ Ốc Vít Vàng! Cần %d Ốc Vít (Hiện có: %d).", spec.CostBolts, prof.GoldBolts),
-				string.format("Not enough Gold Bolts! Need %d Bolts (Current: %d).", spec.CostBolts, prof.GoldBolts),
+				string.format("Chưa đủ Ốc Vít Vàng! Cần %d Ốc Vít (Hiện có: %d).", spec.CostBolts, avail),
+				string.format("Not enough Gold Bolts! Need %d Bolts (Current: %d).", spec.CostBolts, avail),
 				Color3.fromRGB(255, 95, 85)
 			)
 			return
@@ -767,6 +768,66 @@ function MonetizationService.Init()
 			end
 
 			local actionName = matchedAction
+			local function grantPersistentBolts(amount: number, sourceKey: string, viFmt: string, enFmt: string): Enum.ProductPurchaseDecision
+				DataManager.ReserveBolts(buyer, amount)
+				local granted = DataManager.AddBolts(buyer, amount, true)
+				DataManager.MarkReceiptProcessed(buyer, pId)
+				local okSave, savedOk = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okSave or not savedOk then
+					DataManager.RevokeUnconfirmedBolts(buyer, granted)
+					DataManager.UnmarkReceiptProcessed(buyer, pId)
+					DataManager.ReleaseReservedBolts(buyer, amount)
+					MonetizationService.SyncPerks(buyer, false)
+					return Enum.ProductPurchaseDecision.NotProcessedYet
+				end
+				DataManager.ReleaseReservedBolts(buyer, amount)
+				if granted > 0 then
+					AnalyticsTracker.LogBoltsSource(buyer, granted, prof.GoldBolts, "IAP", sourceKey)
+				end
+				MonetizationService.SyncPerks(buyer, false)
+				Localization.SendBanner(
+					bannerRemote,
+					buyer,
+					string.format(viFmt, granted),
+					string.format(enFmt, granted),
+					Color3.fromRGB(255, 215, 70)
+				)
+				return Enum.ProductPurchaseDecision.PurchaseGranted
+			end
+
+			-- Gói Bolts bền vững (hoặc nhánh quy đổi Bolts khi xe đã rời đường đua): khóa số dư -> lưu DataStore -> chỉ nhả sau khi lưu xong.
+			if actionName == "Grant300Bolts" then
+				return grantPersistentBolts(
+					300,
+					"BoltPack300",
+					"Đã cộng +%d Ốc Vít Vàng vào kho chế tạo!",
+					"Added +%d Gold Bolts to your workshop!"
+				)
+			elseif actionName == "RefillNitroAndHealBlocks" and not CartBuilderService.GetActiveCart(buyer) then
+				return grantPersistentBolts(
+					180,
+					"RefillNitroFallback",
+					"Xe vừa về xưởng nên gói Hàn Xe được quy đổi thành +%d Ốc Vít Vàng!",
+					"Cart returned to workshop — Repair Pack converted into +%d Gold Bolts!"
+				)
+			elseif actionName == "RocketBoostForward" and (not CartBuilderService.GetActiveCart(buyer) or not CartBuilderService.CanUseRocketWarp(buyer)) then
+				return grantPersistentBolts(
+					220,
+					"RocketBoostFallback",
+					"Xe đã rời đường đua nên Tên Lửa Đẩy được quy đổi thành +%d Ốc Vít Vàng!",
+					"Cart left the track — Rocket Warp converted into +%d Gold Bolts!"
+				)
+			end
+
+			-- Hiệu ứng tức thời trên đường đua: ghi bền vững biên lai TRƯỚC; nếu thất bại gỡ thật pId trên DataStore qua removedReceipts.
+			DataManager.MarkReceiptProcessed(buyer, pId)
+			if not DataManager.SavePlayer(buyer) then
+				DataManager.UnmarkReceiptProcessed(buyer, pId)
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+
 			local boltsBefore = prof.GoldBolts
 			local execOk, granted = pcall(function()
 				return MonetizationService.ExecuteProductReward(buyer, actionName)
@@ -775,25 +836,27 @@ function MonetizationService.Init()
 				if not execOk then
 					warn("[MonetizationService] Loi ProcessReceipt (" .. actionName .. "): " .. tostring(granted))
 				end
-				return Enum.ProductPurchaseDecision.NotProcessedYet
-			end
-
-			local boltsDelta = math.max(0, prof.GoldBolts - boltsBefore)
-			DataManager.MarkReceiptProcessed(buyer, pId)
-			local savedOk = DataManager.SavePlayer(buyer)
-			if not savedOk then
-				if boltsDelta > 0 then
-					if DataManager.SpendBolts(buyer, boltsDelta) then
-						DataManager.UnmarkReceiptProcessed(buyer, pId)
-						MonetizationService.SyncPerks(buyer, false)
-						warn("[MonetizationService] Luu DataStore that bai sau IAP Bolts — da rollback va tra NotProcessedYet cho " .. buyer.Name)
-						return Enum.ProductPurchaseDecision.NotProcessedYet
-					end
-					warn("[MonetizationService] Khong the rollback Bolts (da tieu) — giu PurchaseGranted cho " .. buyer.Name)
-				else
-					warn("[MonetizationService] Luu bien lai cham cho " .. buyer.Name .. ", len lich thu luu lai.")
+				DataManager.UnmarkReceiptProcessed(buyer, pId)
+				local okUndo, undone = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okUndo or not undone then
 					DataManager.RequestSavePlayer(buyer)
 				end
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+			local fallbackDelta = math.max(0, prof.GoldBolts - boltsBefore)
+			if fallbackDelta > 0 then
+				DataManager.ReserveBolts(buyer, fallbackDelta)
+				MonetizationService.SyncPerks(buyer, false)
+				local okFb, savedFb = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okFb or not savedFb then
+					DataManager.RequestSavePlayer(buyer)
+				end
+				DataManager.ReleaseReservedBolts(buyer, fallbackDelta)
+				MonetizationService.SyncPerks(buyer, false)
 			end
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end)

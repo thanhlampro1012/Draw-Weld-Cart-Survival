@@ -2,6 +2,7 @@
 -- tests/run.luau - Pure HudLayout unit tests for Draw & Weld Cart Survival (run: lune run tests/run.luau)
 
 local HudLayout = require("../src/client/HudLayout")
+local BoltsReceiptPolicy = require("../src/shared/BoltsReceiptPolicy")
 
 local passed = 0
 local failed = 0
@@ -110,6 +111,51 @@ test("HudLayout: all 4 modals fit inside [0..vw, insetTop..vh] with height >= 18
 			end
 		end
 	end
+end)
+
+test("BoltsReceiptPolicy: DoubleBolts nhan doi gameplay nhung KHONG nhan doi goi mua IAP", function()
+	expect(BoltsReceiptPolicy.computeGrant(100, true, false) == 200, "gameplay + DoubleBolts phai nhan 2")
+	expect(BoltsReceiptPolicy.computeGrant(300, true, true) == 300, "goi IAP khong duoc nhan doi theo DoubleBolts")
+	expect(BoltsReceiptPolicy.computeGrant(300, false, true) == 300, "goi IAP mac dinh dung 300")
+end)
+
+test("BoltsReceiptPolicy: luu loi chan chi tieu so du cho xac nhan va rollback chinh xac", function()
+	local ledger: BoltsReceiptPolicy.BoltsLedger = {
+		bolts = 65,
+		reserved = 0,
+		hasDoubleBolts = true,
+		receipts = {},
+	}
+	local spendAttemptDuringSave = true
+	local decFail, grantedFail = BoltsReceiptPolicy.processBoltsGrant(ledger, "bolts_r1", 300, function()
+		-- Thu chi 100 Bolts trong luc save chua xong: chi co 65 Bolts kha dung -> phai bi chan!
+		spendAttemptDuringSave = BoltsReceiptPolicy.spend(ledger, 100)
+		return false
+	end)
+	expect(decFail == "NotProcessedYet" and grantedFail == 0, "luu loi phai tra NotProcessedYet")
+	expect(spendAttemptDuringSave == false, "khong duoc tieu Bolts chua xac nhan luu")
+	expect(ledger.bolts == 65 and ledger.reserved == 0, "so du phai tro ve dung 65")
+	expect(ledger.receipts["bolts_r1"] == nil, "receipt bi huy danh dau khi save loi")
+end)
+
+test("BoltsReceiptPolicy: so du cuoi = dau ky + goi mua - da chi, replay khong cong trung", function()
+	local ledger: BoltsReceiptPolicy.BoltsLedger = {
+		bolts = 65,
+		reserved = 0,
+		hasDoubleBolts = true,
+		receipts = {},
+	}
+	local decOk, granted = BoltsReceiptPolicy.processBoltsGrant(ledger, "bolts_r2", 300, function()
+		return true
+	end)
+	expect(decOk == "PurchaseGranted" and granted == 300, "cong dung 300 Bolts (khong nhan doi)")
+	expect(BoltsReceiptPolicy.spend(ledger, 120) == true, "chi 120 Bolts sau khi xac nhan")
+	-- Replay cung receipt bolts_r2
+	local decReplay, grantedReplay = BoltsReceiptPolicy.processBoltsGrant(ledger, "bolts_r2", 300, function()
+		return true
+	end)
+	expect(decReplay == "PurchaseGranted" and grantedReplay == 0, "replay khong cong lan 2")
+	expect(ledger.bolts == 65 + 300 - 120, "so du cuoi phai bang dau ky + goi - da chi (245)")
 end)
 
 print(string.format("Luau tests: %d passed, %d failed", passed, failed))

@@ -6,7 +6,11 @@
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BoltsReceiptPolicy = require(Shared:WaitForChild("BoltsReceiptPolicy"))
 
 local DataManager = {}
 
@@ -143,6 +147,8 @@ local pendingSaveFlags: { [Player]: boolean } = {}
 local pendingReleaseFlags: { [Player]: boolean } = {}
 local lastSaveSuccess: { [Player]: boolean } = {}
 local closingPlayers: { [Player]: boolean } = {}
+local reservedBolts: { [Player]: number } = {}
+local removedReceipts: { [Player]: { [string]: boolean } } = {}
 local activeSaves = 0
 local lastFlushClock: { [Player]: number } = {}
 local pendingSaveScheduled: { [Player]: boolean } = {}
@@ -426,7 +432,7 @@ local function refreshLeaderstats(player: Player, prof: EngineerProfile)
 			bolts = c
 		end
 		if bolts then
-			bolts.Value = prof.GoldBolts
+			bolts.Value = BoltsReceiptPolicy.availableBolts(prof.GoldBolts, reservedBolts[player] or 0)
 		end
 	end
 end
@@ -838,17 +844,18 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 						end
 						merged.ClaimedAchievements = mergedAchs
 
+						local removedSet = removedReceipts[player]
 						if type(oldData.ProcessedReceipts) == "table" then
 							local combined: { string } = {}
 							local seen: { [string]: boolean } = {}
 							for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
-								if type(rId) == "string" and not seen[rId] then
+								if type(rId) == "string" and not seen[rId] and not (removedSet and removedSet[rId]) then
 									seen[rId] = true
 									table.insert(combined, rId)
 								end
 							end
 							for _, rId in ipairs(curProf.ProcessedReceipts) do
-								if not seen[rId] then
+								if not seen[rId] and not (removedSet and removedSet[rId]) then
 									seen[rId] = true
 									table.insert(combined, rId)
 								end
@@ -871,6 +878,7 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 			end
 			if ok then
 				finalOk = true
+				removedReceipts[player] = nil
 				if shouldRelease then
 					lockOwned[player] = false
 					curProf.SessionLock = nil
@@ -1002,14 +1010,60 @@ end
 
 function DataManager.AddBolts(player: Player, baseAmount: number, skipMultiplier: boolean?): number
 	local prof = profiles[player]
-	if not prof or baseAmount ~= baseAmount or baseAmount <= 0 or baseAmount >= math.huge then
+	if not prof then
 		return 0
 	end
-	local mult = if (not skipMultiplier and prof.HasDoubleBolts) then 2 else 1
-	local granted = math.floor(baseAmount * mult)
+	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true)
+	if granted <= 0 then
+		return 0
+	end
 	prof.GoldBolts += granted
 	refreshLeaderstats(player, prof)
 	return granted
+end
+
+function DataManager.ReserveBolts(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	reservedBolts[player] = (reservedBolts[player] or 0) + math.floor(amount)
+	local prof = profiles[player]
+	if prof then
+		refreshLeaderstats(player, prof)
+	end
+end
+
+function DataManager.ReleaseReservedBolts(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	local nextVal = (reservedBolts[player] or 0) - math.floor(amount)
+	if nextVal <= 0 then
+		reservedBolts[player] = nil
+	else
+		reservedBolts[player] = nextVal
+	end
+	local prof = profiles[player]
+	if prof then
+		refreshLeaderstats(player, prof)
+	end
+end
+
+function DataManager.GetAvailableBolts(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 0
+	end
+	return BoltsReceiptPolicy.availableBolts(prof.GoldBolts, reservedBolts[player] or 0)
+end
+
+function DataManager.RevokeUnconfirmedBolts(player: Player, amount: number)
+	local prof = profiles[player]
+	if not prof or amount <= 0 then
+		return
+	end
+	prof.GoldBolts = math.max(0, prof.GoldBolts - math.floor(amount))
+	refreshLeaderstats(player, prof)
 end
 
 function DataManager.HasFlameSkin(player: Player, skinId: string): boolean
@@ -1205,7 +1259,7 @@ end
 
 function DataManager.SpendBolts(player: Player, cost: number): boolean
 	local prof = profiles[player]
-	if not prof or cost ~= cost or cost <= 0 or cost >= math.huge or prof.GoldBolts < cost then
+	if not prof or cost ~= cost or cost <= 0 or cost >= math.huge or DataManager.GetAvailableBolts(player) < cost then
 		return false
 	end
 	prof.GoldBolts -= cost
@@ -1637,6 +1691,9 @@ function DataManager.MarkReceiptProcessed(player: Player, purchaseId: string)
 	if not prof then
 		return
 	end
+	if removedReceipts[player] then
+		removedReceipts[player][purchaseId] = nil
+	end
 	if not table.find(prof.ProcessedReceipts, purchaseId) then
 		table.insert(prof.ProcessedReceipts, purchaseId)
 		while #prof.ProcessedReceipts > MAX_SAVED_RECEIPTS do
@@ -1654,10 +1711,18 @@ function DataManager.UnmarkReceiptProcessed(player: Player, purchaseId: string)
 	if idx then
 		table.remove(prof.ProcessedReceipts, idx)
 	end
+	local rMap = removedReceipts[player]
+	if not rMap then
+		rMap = {}
+		removedReceipts[player] = rMap
+	end
+	rMap[purchaseId] = true
 end
 
 function DataManager.CleanupPlayer(player: Player)
 	closingPlayers[player] = true
+	reservedBolts[player] = nil
+	removedReceipts[player] = nil
 	local prof = profiles[player]
 	if prof and prof.BestMeters >= 10 then
 		DataManager.SubmitGlobalBestMeters(player, prof.BestMeters, true)

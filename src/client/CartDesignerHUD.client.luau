@@ -227,7 +227,7 @@ boltsHudLbl.BackgroundColor3 = Color3.fromRGB(44, 38, 22)
 boltsHudLbl.Font = Enum.Font.GothamBold
 boltsHudLbl.TextScaled = true
 boltsHudLbl.TextColor3 = Color3.fromRGB(255, 215, 75)
-boltsHudLbl.Text = tr("ỐC VÍT: 65", "BOLTS: 65")
+boltsHudLbl.Text = tr("ỐC VÍT: ...", "BOLTS: ...")
 boltsHudLbl.Parent = topBar
 addCorner(boltsHudLbl, 7)
 

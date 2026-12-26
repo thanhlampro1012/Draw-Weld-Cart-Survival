@@ -9,6 +9,84 @@
       </Properties>
       <Item class="ModuleScript" referent="2">
         <Properties>
+          <string name="Name">BoltsReceiptPolicy</string>
+          <string name="Source"><![CDATA[--!strict
+-- Chính sách tính và ghi nhận biên lai Bolts thuần cho Draw & Weld Cart Survival (dùng chung cho server và test Lune).
+
+local BoltsReceiptPolicy = {}
+
+export type Decision = "PurchaseGranted" | "NotProcessedYet"
+
+export type BoltsLedger = {
+	bolts: number,
+	reserved: number,
+	hasDoubleBolts: boolean,
+	receipts: { [string]: boolean },
+}
+
+-- Gói mua IAP không bao giờ nhân đôi theo quyền DoubleBolts; chỉ thưởng gameplay mới nhân 2.
+function BoltsReceiptPolicy.computeGrant(baseAmount: number, hasDoubleBolts: boolean, skipMultiplier: boolean): number
+	if baseAmount ~= baseAmount or baseAmount <= 0 or baseAmount >= math.huge then
+		return 0
+	end
+	local mult = if (not skipMultiplier and hasDoubleBolts) then 2 else 1
+	return math.floor(baseAmount * mult)
+end
+
+-- Tách Bolts đang chờ xác nhận lưu khỏi số dư có thể tiêu để chế xe.
+function BoltsReceiptPolicy.availableBolts(totalBolts: number, reservedBolts: number): number
+	local safeTotal = if totalBolts == totalBolts then math.max(0, math.floor(totalBolts)) else 0
+	local safeReserved = if reservedBolts == reservedBolts then math.max(0, math.floor(reservedBolts)) else 0
+	return math.max(0, safeTotal - safeReserved)
+end
+
+-- Khóa số dư chờ xác nhận -> lưu bền vững trước -> chỉ nhả cho UI/chi tiêu sau khi lưu thành công.
+function BoltsReceiptPolicy.processBoltsGrant(
+	ledger: BoltsLedger,
+	purchaseId: string,
+	baseAmount: number,
+	saveFn: () -> boolean
+): (Decision, number)
+	if purchaseId == "" then
+		return "NotProcessedYet", 0
+	end
+	if ledger.receipts[purchaseId] == true then
+		return (if saveFn() then "PurchaseGranted" else "NotProcessedYet"), 0
+	end
+	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, ledger.hasDoubleBolts, true)
+	if granted <= 0 then
+		return "NotProcessedYet", 0
+	end
+	ledger.reserved += granted
+	ledger.bolts += granted
+	ledger.receipts[purchaseId] = true
+	if saveFn() then
+		ledger.reserved = math.max(0, ledger.reserved - granted)
+		return "PurchaseGranted", granted
+	end
+	ledger.bolts = math.max(0, ledger.bolts - granted)
+	ledger.receipts[purchaseId] = nil
+	ledger.reserved = math.max(0, ledger.reserved - granted)
+	return "NotProcessedYet", 0
+end
+
+function BoltsReceiptPolicy.spend(ledger: BoltsLedger, cost: number): boolean
+	if cost ~= cost or cost <= 0 or cost >= math.huge then
+		return false
+	end
+	if BoltsReceiptPolicy.availableBolts(ledger.bolts, ledger.reserved) < cost then
+		return false
+	end
+	ledger.bolts -= math.floor(cost)
+	return true
+end
+
+return BoltsReceiptPolicy
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
           <string name="Name">GameConfig</string>
           <string name="Source"><![CDATA[--!strict
 -- Cấu hình trung tâm cho Draw & Weld Cart Survival (Tự Vẽ & Đóng Xe Vượt Địa Hình Tử Thần)
@@ -737,7 +815,7 @@ return GameConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="3">
+      <Item class="ModuleScript" referent="4">
         <Properties>
           <string name="Name">Localization</string>
           <string name="Source"><![CDATA[--!strict
@@ -1054,7 +1132,7 @@ return Localization
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="4">
+      <Item class="ModuleScript" referent="5">
         <Properties>
           <string name="Name">MonetizationConfig</string>
           <string name="Source"><![CDATA[--!strict
@@ -1124,7 +1202,7 @@ return MonetizationConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">RemotesInit</string>
           <string name="Source"><![CDATA[--!strict
@@ -1204,15 +1282,15 @@ return RemotesInit
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="6">
+  <Item class="ServerScriptService" referent="7">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="7">
+    <Item class="Folder" referent="8">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">AnalyticsTracker</string>
           <string name="Source"><![CDATA[--!strict
@@ -1347,7 +1425,7 @@ return AnalyticsTracker
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">CanyonTrackBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -2968,7 +3046,7 @@ return CanyonTrackBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">CartBuilderService</string>
           <string name="Source"><![CDATA[--!strict
@@ -5334,7 +5412,7 @@ return CartBuilderService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">DataManager</string>
           <string name="Source"><![CDATA[--!strict
@@ -5345,7 +5423,11 @@ return CartBuilderService
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BoltsReceiptPolicy = require(Shared:WaitForChild("BoltsReceiptPolicy"))
 
 local DataManager = {}
 
@@ -5482,6 +5564,8 @@ local pendingSaveFlags: { [Player]: boolean } = {}
 local pendingReleaseFlags: { [Player]: boolean } = {}
 local lastSaveSuccess: { [Player]: boolean } = {}
 local closingPlayers: { [Player]: boolean } = {}
+local reservedBolts: { [Player]: number } = {}
+local removedReceipts: { [Player]: { [string]: boolean } } = {}
 local activeSaves = 0
 local lastFlushClock: { [Player]: number } = {}
 local pendingSaveScheduled: { [Player]: boolean } = {}
@@ -5765,7 +5849,7 @@ local function refreshLeaderstats(player: Player, prof: EngineerProfile)
 			bolts = c
 		end
 		if bolts then
-			bolts.Value = prof.GoldBolts
+			bolts.Value = BoltsReceiptPolicy.availableBolts(prof.GoldBolts, reservedBolts[player] or 0)
 		end
 	end
 end
@@ -6177,17 +6261,18 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 						end
 						merged.ClaimedAchievements = mergedAchs
 
+						local removedSet = removedReceipts[player]
 						if type(oldData.ProcessedReceipts) == "table" then
 							local combined: { string } = {}
 							local seen: { [string]: boolean } = {}
 							for _, rId in ipairs(oldData.ProcessedReceipts :: { unknown }) do
-								if type(rId) == "string" and not seen[rId] then
+								if type(rId) == "string" and not seen[rId] and not (removedSet and removedSet[rId]) then
 									seen[rId] = true
 									table.insert(combined, rId)
 								end
 							end
 							for _, rId in ipairs(curProf.ProcessedReceipts) do
-								if not seen[rId] then
+								if not seen[rId] and not (removedSet and removedSet[rId]) then
 									seen[rId] = true
 									table.insert(combined, rId)
 								end
@@ -6210,6 +6295,7 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 			end
 			if ok then
 				finalOk = true
+				removedReceipts[player] = nil
 				if shouldRelease then
 					lockOwned[player] = false
 					curProf.SessionLock = nil
@@ -6341,14 +6427,60 @@ end
 
 function DataManager.AddBolts(player: Player, baseAmount: number, skipMultiplier: boolean?): number
 	local prof = profiles[player]
-	if not prof or baseAmount ~= baseAmount or baseAmount <= 0 or baseAmount >= math.huge then
+	if not prof then
 		return 0
 	end
-	local mult = if (not skipMultiplier and prof.HasDoubleBolts) then 2 else 1
-	local granted = math.floor(baseAmount * mult)
+	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true)
+	if granted <= 0 then
+		return 0
+	end
 	prof.GoldBolts += granted
 	refreshLeaderstats(player, prof)
 	return granted
+end
+
+function DataManager.ReserveBolts(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	reservedBolts[player] = (reservedBolts[player] or 0) + math.floor(amount)
+	local prof = profiles[player]
+	if prof then
+		refreshLeaderstats(player, prof)
+	end
+end
+
+function DataManager.ReleaseReservedBolts(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	local nextVal = (reservedBolts[player] or 0) - math.floor(amount)
+	if nextVal <= 0 then
+		reservedBolts[player] = nil
+	else
+		reservedBolts[player] = nextVal
+	end
+	local prof = profiles[player]
+	if prof then
+		refreshLeaderstats(player, prof)
+	end
+end
+
+function DataManager.GetAvailableBolts(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 0
+	end
+	return BoltsReceiptPolicy.availableBolts(prof.GoldBolts, reservedBolts[player] or 0)
+end
+
+function DataManager.RevokeUnconfirmedBolts(player: Player, amount: number)
+	local prof = profiles[player]
+	if not prof or amount <= 0 then
+		return
+	end
+	prof.GoldBolts = math.max(0, prof.GoldBolts - math.floor(amount))
+	refreshLeaderstats(player, prof)
 end
 
 function DataManager.HasFlameSkin(player: Player, skinId: string): boolean
@@ -6544,7 +6676,7 @@ end
 
 function DataManager.SpendBolts(player: Player, cost: number): boolean
 	local prof = profiles[player]
-	if not prof or cost ~= cost or cost <= 0 or cost >= math.huge or prof.GoldBolts < cost then
+	if not prof or cost ~= cost or cost <= 0 or cost >= math.huge or DataManager.GetAvailableBolts(player) < cost then
 		return false
 	end
 	prof.GoldBolts -= cost
@@ -6976,6 +7108,9 @@ function DataManager.MarkReceiptProcessed(player: Player, purchaseId: string)
 	if not prof then
 		return
 	end
+	if removedReceipts[player] then
+		removedReceipts[player][purchaseId] = nil
+	end
 	if not table.find(prof.ProcessedReceipts, purchaseId) then
 		table.insert(prof.ProcessedReceipts, purchaseId)
 		while #prof.ProcessedReceipts > MAX_SAVED_RECEIPTS do
@@ -6993,10 +7128,18 @@ function DataManager.UnmarkReceiptProcessed(player: Player, purchaseId: string)
 	if idx then
 		table.remove(prof.ProcessedReceipts, idx)
 	end
+	local rMap = removedReceipts[player]
+	if not rMap then
+		rMap = {}
+		removedReceipts[player] = rMap
+	end
+	rMap[purchaseId] = true
 end
 
 function DataManager.CleanupPlayer(player: Player)
 	closingPlayers[player] = true
+	reservedBolts[player] = nil
+	removedReceipts[player] = nil
 	local prof = profiles[player]
 	if prof and prof.BestMeters >= 10 then
 		DataManager.SubmitGlobalBestMeters(player, prof.BestMeters, true)
@@ -7075,7 +7218,7 @@ return DataManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="12">
+      <Item class="Script" referent="13">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -8093,7 +8236,7 @@ print(string.format("[DrawWeldCartSurvival - %s] Khoi tao thanh cong! Xuong ve x
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">MonetizationService</string>
           <string name="Source"><![CDATA[--!strict
@@ -8159,7 +8302,7 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		MaxBlocks = maxBlocks,
 		MaterialName = matSpec.DisplayName,
 		MaterialColor = previewColor,
-		GoldBolts = prof.GoldBolts,
+		GoldBolts = DataManager.GetAvailableBolts(player),
 		BestMeters = math.floor(prof.BestMeters),
 		BestFinishTimeSec = prof.BestFinishTimeSec,
 		HasIron = prof.HasIronFrame,
@@ -8349,11 +8492,12 @@ function MonetizationService.Init()
 		end
 
 		if not DataManager.SpendBolts(player, spec.CostBolts) then
+			local avail = DataManager.GetAvailableBolts(player)
 			Localization.SendBanner(
 				bannerRemote,
 				player,
-				string.format("Chưa đủ Ốc Vít Vàng! Cần %d Ốc Vít (Hiện có: %d).", spec.CostBolts, prof.GoldBolts),
-				string.format("Not enough Gold Bolts! Need %d Bolts (Current: %d).", spec.CostBolts, prof.GoldBolts),
+				string.format("Chưa đủ Ốc Vít Vàng! Cần %d Ốc Vít (Hiện có: %d).", spec.CostBolts, avail),
+				string.format("Not enough Gold Bolts! Need %d Bolts (Current: %d).", spec.CostBolts, avail),
 				Color3.fromRGB(255, 95, 85)
 			)
 			return
@@ -8865,6 +9009,66 @@ function MonetizationService.Init()
 			end
 
 			local actionName = matchedAction
+			local function grantPersistentBolts(amount: number, sourceKey: string, viFmt: string, enFmt: string): Enum.ProductPurchaseDecision
+				DataManager.ReserveBolts(buyer, amount)
+				local granted = DataManager.AddBolts(buyer, amount, true)
+				DataManager.MarkReceiptProcessed(buyer, pId)
+				local okSave, savedOk = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okSave or not savedOk then
+					DataManager.RevokeUnconfirmedBolts(buyer, granted)
+					DataManager.UnmarkReceiptProcessed(buyer, pId)
+					DataManager.ReleaseReservedBolts(buyer, amount)
+					MonetizationService.SyncPerks(buyer, false)
+					return Enum.ProductPurchaseDecision.NotProcessedYet
+				end
+				DataManager.ReleaseReservedBolts(buyer, amount)
+				if granted > 0 then
+					AnalyticsTracker.LogBoltsSource(buyer, granted, prof.GoldBolts, "IAP", sourceKey)
+				end
+				MonetizationService.SyncPerks(buyer, false)
+				Localization.SendBanner(
+					bannerRemote,
+					buyer,
+					string.format(viFmt, granted),
+					string.format(enFmt, granted),
+					Color3.fromRGB(255, 215, 70)
+				)
+				return Enum.ProductPurchaseDecision.PurchaseGranted
+			end
+
+			-- Gói Bolts bền vững (hoặc nhánh quy đổi Bolts khi xe đã rời đường đua): khóa số dư -> lưu DataStore -> chỉ nhả sau khi lưu xong.
+			if actionName == "Grant300Bolts" then
+				return grantPersistentBolts(
+					300,
+					"BoltPack300",
+					"Đã cộng +%d Ốc Vít Vàng vào kho chế tạo!",
+					"Added +%d Gold Bolts to your workshop!"
+				)
+			elseif actionName == "RefillNitroAndHealBlocks" and not CartBuilderService.GetActiveCart(buyer) then
+				return grantPersistentBolts(
+					180,
+					"RefillNitroFallback",
+					"Xe vừa về xưởng nên gói Hàn Xe được quy đổi thành +%d Ốc Vít Vàng!",
+					"Cart returned to workshop — Repair Pack converted into +%d Gold Bolts!"
+				)
+			elseif actionName == "RocketBoostForward" and (not CartBuilderService.GetActiveCart(buyer) or not CartBuilderService.CanUseRocketWarp(buyer)) then
+				return grantPersistentBolts(
+					220,
+					"RocketBoostFallback",
+					"Xe đã rời đường đua nên Tên Lửa Đẩy được quy đổi thành +%d Ốc Vít Vàng!",
+					"Cart left the track — Rocket Warp converted into +%d Gold Bolts!"
+				)
+			end
+
+			-- Hiệu ứng tức thời trên đường đua: ghi bền vững biên lai TRƯỚC; nếu thất bại gỡ thật pId trên DataStore qua removedReceipts.
+			DataManager.MarkReceiptProcessed(buyer, pId)
+			if not DataManager.SavePlayer(buyer) then
+				DataManager.UnmarkReceiptProcessed(buyer, pId)
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+
 			local boltsBefore = prof.GoldBolts
 			local execOk, granted = pcall(function()
 				return MonetizationService.ExecuteProductReward(buyer, actionName)
@@ -8873,25 +9077,27 @@ function MonetizationService.Init()
 				if not execOk then
 					warn("[MonetizationService] Loi ProcessReceipt (" .. actionName .. "): " .. tostring(granted))
 				end
-				return Enum.ProductPurchaseDecision.NotProcessedYet
-			end
-
-			local boltsDelta = math.max(0, prof.GoldBolts - boltsBefore)
-			DataManager.MarkReceiptProcessed(buyer, pId)
-			local savedOk = DataManager.SavePlayer(buyer)
-			if not savedOk then
-				if boltsDelta > 0 then
-					if DataManager.SpendBolts(buyer, boltsDelta) then
-						DataManager.UnmarkReceiptProcessed(buyer, pId)
-						MonetizationService.SyncPerks(buyer, false)
-						warn("[MonetizationService] Luu DataStore that bai sau IAP Bolts — da rollback va tra NotProcessedYet cho " .. buyer.Name)
-						return Enum.ProductPurchaseDecision.NotProcessedYet
-					end
-					warn("[MonetizationService] Khong the rollback Bolts (da tieu) — giu PurchaseGranted cho " .. buyer.Name)
-				else
-					warn("[MonetizationService] Luu bien lai cham cho " .. buyer.Name .. ", len lich thu luu lai.")
+				DataManager.UnmarkReceiptProcessed(buyer, pId)
+				local okUndo, undone = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okUndo or not undone then
 					DataManager.RequestSavePlayer(buyer)
 				end
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+			local fallbackDelta = math.max(0, prof.GoldBolts - boltsBefore)
+			if fallbackDelta > 0 then
+				DataManager.ReserveBolts(buyer, fallbackDelta)
+				MonetizationService.SyncPerks(buyer, false)
+				local okFb, savedFb = pcall(function()
+					return DataManager.SavePlayer(buyer)
+				end)
+				if not okFb or not savedFb then
+					DataManager.RequestSavePlayer(buyer)
+				end
+				DataManager.ReleaseReservedBolts(buyer, fallbackDelta)
+				MonetizationService.SyncPerks(buyer, false)
 			end
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end)
@@ -8911,19 +9117,19 @@ return MonetizationService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="14">
+  <Item class="StarterPlayer" referent="15">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="15">
+    <Item class="StarterPlayerScripts" referent="16">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="16">
+      <Item class="Folder" referent="17">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="LocalScript" referent="17">
+        <Item class="LocalScript" referent="18">
           <Properties>
             <string name="Name">CartDesignerHUD</string>
             <string name="Source"><![CDATA[--!strict
@@ -9155,7 +9361,7 @@ boltsHudLbl.BackgroundColor3 = Color3.fromRGB(44, 38, 22)
 boltsHudLbl.Font = Enum.Font.GothamBold
 boltsHudLbl.TextScaled = true
 boltsHudLbl.TextColor3 = Color3.fromRGB(255, 215, 75)
-boltsHudLbl.Text = tr("ỐC VÍT: 65", "BOLTS: 65")
+boltsHudLbl.Text = tr("ỐC VÍT: ...", "BOLTS: ...")
 boltsHudLbl.Parent = topBar
 addCorner(boltsHudLbl, 7)
 
@@ -12753,7 +12959,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">HudLayout</string>
             <string name="Source"><![CDATA[--!strict
@@ -12845,7 +13051,7 @@ return HudLayout
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="19">
+        <Item class="LocalScript" referent="20">
           <Properties>
             <string name="Name">SpeedWindFX</string>
             <string name="Source"><![CDATA[--!strict
@@ -13440,7 +13646,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">WaypointController</string>
             <string name="Source"><![CDATA[--!strict
@@ -13721,7 +13927,7 @@ return WaypointController
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="21">
+  <Item class="Workspace" referent="22">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
