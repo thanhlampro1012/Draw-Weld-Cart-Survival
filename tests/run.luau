@@ -50,6 +50,9 @@ test("HudLayout: topBar, driveSkillRow and bottomRow fit viewport (9 sizes x tou
 				local tag = string.format("%dx%d touch=%s inset=%d", w, h, tostring(touch), inset)
 				expect(L.topBar.y >= inset, tag .. " topBar overlaps Roblox topbar")
 				expect(L.bottomRow.w <= 400, tag .. " bottomRow exceeds 400px mobile safe zone")
+				expect(L.bottomRow.h >= 44 and L.bottomRow.h <= 48, tag .. " bottomRow touch height must be 44..48px")
+				expect(L.driveSkillRow.h >= 44 and L.driveSkillRow.h <= 48, tag .. " driveSkillRow touch height must be 44..48px")
+				expect(L.driveSkillRow.w <= w - 16, tag .. " driveSkillRow overflows viewport width")
 				for _, r in ipairs({ L.topBar, L.driveSkillRow, L.bottomRow }) do
 					expect(inside(r, 0, inset, w, h), tag .. string.format(" panel out (%d,%d,%d,%d)", r.x, r.y, r.w, r.h))
 				end

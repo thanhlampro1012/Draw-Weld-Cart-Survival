@@ -418,8 +418,24 @@ def test_server_hygiene(errors: list):
         fail_list(errors, "ConsoleAndSocial: CartDesignerHUD must support Gamepad (ButtonX/L1/R1/Y) and SocialService PromptGameInvite")
     if "OverdriveToggleButton" not in hud_src or "VoteChampionButton" not in hud_src or "ToggleBgmButton" not in hud_src or "TweenService" not in hud_src:
         fail_list(errors, "Update30UX: CartDesignerHUD must include OverdriveToggleButton, VoteChampionButton, ToggleBgmButton & TweenService polish")
-    if "LanguageToggleButton" not in hud_src or "refreshLanguageUI" not in hud_src or 'FireServer("SetLanguage"' not in hud_src or "brushBar.Size = UDim2.fromOffset(440, 36)" not in hud_src or "driveSkillRow.Size = UDim2.fromOffset(264, 30)" not in hud_src:
-        fail_list(errors, "Update31Global: CartDesignerHUD must include LanguageToggleButton, live refreshLanguageUI, SetLanguage sync & mobile touch heights")
+    m_skill = re.search(r"driveSkillRow\.Size\s*=\s*UDim2\.fromOffset\(\s*(\d+)\s*,\s*(\d+)\s*\)", hud_src)
+    m_flip = re.search(r"btnFlipCart\.Size\s*=\s*UDim2\.fromOffset\(\s*(\d+)\s*,\s*(\d+)\s*\)", hud_src)
+    m_spring = re.search(r"btnSpringJump\.Size\s*=\s*UDim2\.fromOffset\(\s*(\d+)\s*,\s*(\d+)\s*\)", hud_src)
+    if (
+        "LanguageToggleButton" not in hud_src
+        or "refreshLanguageUI" not in hud_src
+        or 'FireServer("SetLanguage"' not in hud_src
+        or "brushBar.Size = UDim2.fromOffset(440, 36)" not in hud_src
+        or not m_skill
+        or int(m_skill.group(1)) > 304
+        or not (44 <= int(m_skill.group(2)) <= 48)
+        or not m_flip
+        or int(m_flip.group(2)) < 44
+        or not m_spring
+        or int(m_spring.group(2)) < 44
+        or "UISizeConstraint" not in hud_src
+    ):
+        fail_list(errors, "Update31Global: CartDesignerHUD must include LanguageToggleButton, live refreshLanguageUI, SetLanguage sync & >=44px mobile touch heights")
     if 'cmd == "SetLanguage"' not in main_src or "lastLangSwitchClock" not in main_src:
         fail_list(errors, "Update31Global: Main.server.luau must handle rate-limited SetLanguage command")
     for rel_loc in (

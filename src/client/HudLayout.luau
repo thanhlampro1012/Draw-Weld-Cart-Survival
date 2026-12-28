@@ -44,24 +44,28 @@ function HudLayout.overlaps(a: Rect, b: Rect): boolean
 	return a.x < b.x + b.w and a.x + a.w > b.x and a.y < b.y + b.h and a.y + a.h > b.y
 end
 
-function HudLayout.compute(vw: number, vh: number, _touch: boolean, insetTop: number): Layout
+function HudLayout.compute(vw: number, vh: number, _touch: boolean, insetTop: number, uiScaleVal: number?): Layout
+	local scale = math.clamp(if uiScaleVal and uiScaleVal > 0 then uiScaleVal else 1.0, 0.5, 2.0)
+	local minTap = math.max(HudLayout.MIN_TAP, math.ceil(HudLayout.MIN_TAP / scale))
+	local rowTap = math.max(48, math.ceil(48 / scale))
 	local compact = vw < 520
 	local topY = insetTop + 6
 	local barW = math.min(vw - MARGIN * 2, 498)
-	local barH = 78
+	local barH = math.max(78, minTap + 34)
 	local topBar = rect((vw - barW) / 2, topY, barW, barH)
 
+	local gap = 6
 	local topActionButtons: { Rect } = {
-		rect(barW - 98, 4, HudLayout.MIN_TAP, HudLayout.MIN_TAP),
-		rect(barW - 48, 4, HudLayout.MIN_TAP, HudLayout.MIN_TAP),
+		rect(barW - minTap * 2 - gap * 2, 4, minTap, minTap),
+		rect(barW - minTap - gap, 4, minTap, minTap),
 	}
 
 	local botW = math.min(vw - MARGIN * 2, 392)
-	local botH = 44
+	local botH = rowTap
 	local bottomRow = rect((vw - botW) / 2, vh - botH - MARGIN, botW, botH)
 
-	local skillW = math.min(vw - MARGIN * 2, 264)
-	local skillH = 30
+	local skillW = math.min(vw - MARGIN * 2, 268)
+	local skillH = rowTap
 	local driveSkillRow = rect((vw - skillW) / 2, bottomRow.y - skillH - 6, skillW, skillH)
 
 	local drawBoard = centerModal(vw, vh, insetTop, 470, 386)
@@ -79,7 +83,7 @@ function HudLayout.compute(vw: number, vh: number, _touch: boolean, insetTop: nu
 		shopModal = shopModal,
 		settingsModal = settingsModal,
 		titleCard = titleCard,
-		minTap = HudLayout.MIN_TAP,
+		minTap = minTap,
 	}
 end
 

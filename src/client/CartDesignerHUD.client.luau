@@ -40,6 +40,11 @@ uiScale.Parent = gui
 
 local settingsModalRef: Frame? = nil
 local titleCardRef: Frame? = nil
+local bottomRowRef: Frame? = nil
+local driveSkillRowRef: Frame? = nil
+local flipBtnRef: TextButton? = nil
+local springBtnRef: TextButton? = nil
+local minTapConstraints: { UISizeConstraint } = {}
 
 local function refreshResponsiveScale()
 	local cam = Workspace.CurrentCamera
@@ -50,12 +55,28 @@ local function refreshResponsiveScale()
 	local minRatio = math.min(vp.X / 920, vp.Y / 530)
 	uiScale.Scale = math.clamp(minRatio, 0.68, 1.05)
 
-	local layout = HudLayout.compute(vp.X / uiScale.Scale, vp.Y / uiScale.Scale, UserInputService.TouchEnabled, 0)
+	local layout = HudLayout.compute(vp.X / uiScale.Scale, vp.Y / uiScale.Scale, UserInputService.TouchEnabled, 0, uiScale.Scale)
 	if settingsModalRef then
 		settingsModalRef.Size = UDim2.fromOffset(layout.settingsModal.w, layout.settingsModal.h)
 	end
 	if titleCardRef then
 		titleCardRef.Size = UDim2.fromOffset(layout.titleCard.w, layout.titleCard.h)
+	end
+	if bottomRowRef then
+		bottomRowRef.Size = UDim2.fromOffset(layout.bottomRow.w, layout.bottomRow.h)
+	end
+	if driveSkillRowRef then
+		driveSkillRowRef.Size = UDim2.fromOffset(layout.driveSkillRow.w, layout.driveSkillRow.h)
+		driveSkillRowRef.Position = UDim2.new(0.5, 0, 1, -(14 + layout.bottomRow.h + 8))
+	end
+	if flipBtnRef then
+		flipBtnRef.Size = UDim2.fromOffset(128, layout.driveSkillRow.h)
+	end
+	if springBtnRef then
+		springBtnRef.Size = UDim2.fromOffset(128, layout.driveSkillRow.h)
+	end
+	for _, cstr in ipairs(minTapConstraints) do
+		cstr.MinSize = Vector2.new(layout.minTap, layout.minTap)
 	end
 end
 
@@ -162,7 +183,7 @@ topStroke.Parent = topBar
 
 local distHeader = Instance.new("TextLabel")
 distHeader.Position = UDim2.fromOffset(12, 4)
-distHeader.Size = UDim2.new(1, -50, 0, 22)
+distHeader.Size = UDim2.new(1, -112, 0, 22)
 distHeader.BackgroundTransparency = 1
 distHeader.Font = Enum.Font.GothamBold
 distHeader.TextScaled = true
@@ -173,15 +194,18 @@ distHeader.Parent = topBar
 local settingsBtn = Instance.new("TextButton")
 settingsBtn.Name = "SettingsButton"
 settingsBtn.AnchorPoint = Vector2.new(1, 0)
-settingsBtn.Position = UDim2.new(1, -10, 0, 3)
-settingsBtn.Size = UDim2.fromOffset(26, 22)
+settingsBtn.Position = UDim2.new(1, -6, 0, 10)
+settingsBtn.Size = UDim2.fromOffset(44, 44)
 settingsBtn.BackgroundColor3 = Color3.fromRGB(62, 78, 108)
 settingsBtn.Font = Enum.Font.GothamBlack
-settingsBtn.TextSize = 12
+settingsBtn.TextSize = 18
 settingsBtn.TextColor3 = Color3.fromRGB(238, 248, 255)
 settingsBtn.Text = "⚙"
 settingsBtn.Parent = topBar
-addCorner(settingsBtn, 6)
+addCorner(settingsBtn, 8)
+local settingsSizeCstr = Instance.new("UISizeConstraint")
+settingsSizeCstr.MinSize = Vector2.new(44, 44)
+settingsSizeCstr.Parent = settingsBtn
 
 local distHeaderConstraint = Instance.new("UITextSizeConstraint")
 distHeaderConstraint.MinTextSize = 9
@@ -190,7 +214,7 @@ distHeaderConstraint.Parent = distHeader
 
 local speedAndBlocksLbl = Instance.new("TextLabel")
 speedAndBlocksLbl.Position = UDim2.fromOffset(10, 30)
-speedAndBlocksLbl.Size = UDim2.fromOffset(186, 28)
+speedAndBlocksLbl.Size = UDim2.fromOffset(146, 28)
 speedAndBlocksLbl.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
 speedAndBlocksLbl.Font = Enum.Font.GothamBold
 speedAndBlocksLbl.TextScaled = true
@@ -205,8 +229,8 @@ speedLblCstr.MaxTextSize = 12
 speedLblCstr.Parent = speedAndBlocksLbl
 
 local nitroLbl = Instance.new("TextLabel")
-nitroLbl.Position = UDim2.fromOffset(202, 30)
-nitroLbl.Size = UDim2.fromOffset(148, 28)
+nitroLbl.Position = UDim2.fromOffset(160, 30)
+nitroLbl.Size = UDim2.fromOffset(118, 28)
 nitroLbl.BackgroundColor3 = Color3.fromRGB(38, 28, 24)
 nitroLbl.Font = Enum.Font.GothamBold
 nitroLbl.TextScaled = true
@@ -221,8 +245,8 @@ nitroLblConstraint.MaxTextSize = 12
 nitroLblConstraint.Parent = nitroLbl
 
 local boltsHudLbl = Instance.new("TextLabel")
-boltsHudLbl.Position = UDim2.fromOffset(356, 30)
-boltsHudLbl.Size = UDim2.fromOffset(102, 28)
+boltsHudLbl.Position = UDim2.fromOffset(282, 30)
+boltsHudLbl.Size = UDim2.fromOffset(108, 28)
 boltsHudLbl.BackgroundColor3 = Color3.fromRGB(44, 38, 22)
 boltsHudLbl.Font = Enum.Font.GothamBold
 boltsHudLbl.TextScaled = true
@@ -238,15 +262,18 @@ boltsHudCstr.Parent = boltsHudLbl
 
 local langToggleBtn = Instance.new("TextButton")
 langToggleBtn.Name = "LanguageToggleButton"
-langToggleBtn.Position = UDim2.fromOffset(462, 30)
-langToggleBtn.Size = UDim2.fromOffset(26, 28)
+langToggleBtn.Position = UDim2.new(1, -98, 0, 10)
+langToggleBtn.Size = UDim2.fromOffset(44, 44)
 langToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
 langToggleBtn.Font = Enum.Font.GothamBlack
-langToggleBtn.TextSize = 10
+langToggleBtn.TextSize = 13
 langToggleBtn.TextColor3 = Color3.fromRGB(235, 248, 255)
 langToggleBtn.Text = string.upper(currentLang)
 langToggleBtn.Parent = topBar
-addCorner(langToggleBtn, 7)
+addCorner(langToggleBtn, 8)
+local langSizeCstr = Instance.new("UISizeConstraint")
+langSizeCstr.MinSize = Vector2.new(44, 44)
+langSizeCstr.Parent = langToggleBtn
 
 -- Thanh Tiến Độ 5 Khu Địa Hình (0M -> 1,000M)
 local progressTrack = Instance.new("Frame")
@@ -2067,9 +2094,10 @@ end)
 local bottomRow = Instance.new("Frame")
 bottomRow.AnchorPoint = Vector2.new(0.5, 1)
 bottomRow.Position = UDim2.new(0.5, 0, 1, -14)
-bottomRow.Size = UDim2.fromOffset(392, 44)
+bottomRow.Size = UDim2.fromOffset(392, 48)
 bottomRow.BackgroundTransparency = 1
 bottomRow.Parent = gui
+bottomRowRef = bottomRow
 
 local function makeActionBtn(idx: number, text: string, bg: Color3): TextButton
 	local b = Instance.new("TextButton")
@@ -2083,9 +2111,13 @@ local function makeActionBtn(idx: number, text: string, bg: Color3): TextButton
 	b.Text = text
 	b.Parent = bottomRow
 	addCorner(b, 9)
+	local szCstr = Instance.new("UISizeConstraint")
+	szCstr.MinSize = Vector2.new(44, 44)
+	szCstr.Parent = b
+	table.insert(minTapConstraints, szCstr)
 	local ac = Instance.new("UITextSizeConstraint")
 	ac.MinTextSize = 8
-	ac.MaxTextSize = 11
+	ac.MaxTextSize = 12
 	ac.Parent = b
 	return b
 end
@@ -2096,38 +2128,44 @@ local btnRecall = makeActionBtn(3, tr("VỀ XƯỞNG [R]", "WORKSHOP [R]"), Colo
 local btnShop = makeActionBtn(4, tr("NÂNG CẤP", "UPGRADES"), Color3.fromRGB(140, 65, 190))
 addGlossGradient(btnNitro, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 190, 185))
 
--- Dải nút kỹ năng gọn phía trên bottomRow (chỉ hiện khi đang lái xe, cao 30px tối ưu cảm ứng Mobile!)
+-- Dải nút kỹ năng gọn phía trên bottomRow (chỉ hiện khi đang lái xe, cao 48px chuẩn chạm Mobile >= 44px!)
 local driveSkillRow = Instance.new("Frame")
 driveSkillRow.Name = "DriveSkillRow"
 driveSkillRow.AnchorPoint = Vector2.new(0.5, 1)
-driveSkillRow.Position = UDim2.new(0.5, 0, 1, -64)
-driveSkillRow.Size = UDim2.fromOffset(264, 30)
+driveSkillRow.Position = UDim2.new(0.5, 0, 1, -70)
+driveSkillRow.Size = UDim2.fromOffset(268, 48)
 driveSkillRow.BackgroundTransparency = 1
 driveSkillRow.Visible = false
 driveSkillRow.Parent = gui
+driveSkillRowRef = driveSkillRow
 
 local btnFlipCart = Instance.new("TextButton")
 btnFlipCart.Name = "FlipCartButton"
 btnFlipCart.AnchorPoint = Vector2.new(0.5, 0)
 btnFlipCart.Position = UDim2.new(0.5, 0, 0, 0)
-btnFlipCart.Size = UDim2.fromOffset(124, 30)
+btnFlipCart.Size = UDim2.fromOffset(128, 48)
 btnFlipCart.BackgroundColor3 = Color3.fromRGB(36, 132, 168)
 btnFlipCart.Font = Enum.Font.GothamBold
 btnFlipCart.TextScaled = true
 btnFlipCart.TextColor3 = Color3.fromRGB(240, 252, 255)
 btnFlipCart.Text = tr("↻ LẬT XE [G]", "↻ FLIP [G]")
 btnFlipCart.Parent = driveSkillRow
-addCorner(btnFlipCart, 8)
+flipBtnRef = btnFlipCart
+addCorner(btnFlipCart, 10)
+local flipSizeCstr = Instance.new("UISizeConstraint")
+flipSizeCstr.MinSize = Vector2.new(44, 44)
+flipSizeCstr.Parent = btnFlipCart
+table.insert(minTapConstraints, flipSizeCstr)
 local flipCstr = Instance.new("UITextSizeConstraint")
-flipCstr.MinTextSize = 9
-flipCstr.MaxTextSize = 11
+flipCstr.MinTextSize = 10
+flipCstr.MaxTextSize = 13
 flipCstr.Parent = btnFlipCart
 
 local btnSpringJump = Instance.new("TextButton")
 btnSpringJump.Name = "SpringJumpButton"
 btnSpringJump.AnchorPoint = Vector2.new(1, 0)
 btnSpringJump.Position = UDim2.new(1, 0, 0, 0)
-btnSpringJump.Size = UDim2.fromOffset(128, 30)
+btnSpringJump.Size = UDim2.fromOffset(128, 48)
 btnSpringJump.BackgroundColor3 = Color3.fromRGB(95, 185, 42)
 btnSpringJump.Font = Enum.Font.GothamBold
 btnSpringJump.TextScaled = true
@@ -2135,10 +2173,15 @@ btnSpringJump.TextColor3 = Color3.fromRGB(245, 255, 230)
 btnSpringJump.Text = tr("⬆ LÒ XO [E]", "⬆ SPRING [E]")
 btnSpringJump.Visible = false
 btnSpringJump.Parent = driveSkillRow
-addCorner(btnSpringJump, 8)
+springBtnRef = btnSpringJump
+addCorner(btnSpringJump, 10)
+local sprSizeCstr = Instance.new("UISizeConstraint")
+sprSizeCstr.MinSize = Vector2.new(44, 44)
+sprSizeCstr.Parent = btnSpringJump
+table.insert(minTapConstraints, sprSizeCstr)
 local sprCstr = Instance.new("UITextSizeConstraint")
-sprCstr.MinTextSize = 9
-sprCstr.MaxTextSize = 11
+sprCstr.MinTextSize = 10
+sprCstr.MaxTextSize = 13
 sprCstr.Parent = btnSpringJump
 
 -- 5. Bảng Shop Nâng Cấp Ốc Vít Vàng, Màu Lửa Nitro, Giftcode & VIP Robux
