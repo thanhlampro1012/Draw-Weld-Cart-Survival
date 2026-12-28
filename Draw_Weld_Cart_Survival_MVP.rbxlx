@@ -9176,6 +9176,10 @@ local settingsModalRef: Frame? = nil
 local titleCardRef: Frame? = nil
 local bottomRowRef: Frame? = nil
 local driveSkillRowRef: Frame? = nil
+local topBarRef: Frame? = nil
+local settingsBtnRef: TextButton? = nil
+local langToggleBtnRef: TextButton? = nil
+local progressTrackRef: Frame? = nil
 local flipBtnRef: TextButton? = nil
 local springBtnRef: TextButton? = nil
 local minTapConstraints: { UISizeConstraint } = {}
@@ -9190,6 +9194,21 @@ local function refreshResponsiveScale()
 	uiScale.Scale = math.clamp(minRatio, 0.68, 1.05)
 
 	local layout = HudLayout.compute(vp.X / uiScale.Scale, vp.Y / uiScale.Scale, UserInputService.TouchEnabled, 0, uiScale.Scale)
+	if topBarRef then
+		topBarRef.Size = UDim2.fromOffset(layout.topBar.w, layout.topBar.h)
+	end
+	if settingsBtnRef then
+		settingsBtnRef.Size = UDim2.fromOffset(layout.minTap, layout.minTap)
+		settingsBtnRef.Position = UDim2.new(1, -6, 0, 8)
+	end
+	if langToggleBtnRef then
+		langToggleBtnRef.Size = UDim2.fromOffset(layout.minTap, layout.minTap)
+		langToggleBtnRef.Position = UDim2.new(1, -(6 + layout.minTap + 6), 0, 8)
+	end
+	if progressTrackRef then
+		progressTrackRef.Position = UDim2.fromOffset(10, layout.topBar.h - 14)
+		progressTrackRef.Size = UDim2.fromOffset(math.max(120, layout.topBar.w - 20), 8)
+	end
 	if settingsModalRef then
 		settingsModalRef.Size = UDim2.fromOffset(layout.settingsModal.w, layout.settingsModal.h)
 	end
@@ -9302,6 +9321,7 @@ end
 
 -- 1. Thanh Đồng Hồ Đua Xe 1,000M Cạnh Trên + Thanh Tiến Độ 5 Khu Địa Hình
 local topBar = Instance.new("Frame")
+topBarRef = topBar
 topBar.AnchorPoint = Vector2.new(0.5, 0)
 topBar.Position = UDim2.new(0.5, 0, 0, 6)
 topBar.Size = UDim2.fromOffset(498, 78)
@@ -9340,6 +9360,8 @@ addCorner(settingsBtn, 8)
 local settingsSizeCstr = Instance.new("UISizeConstraint")
 settingsSizeCstr.MinSize = Vector2.new(44, 44)
 settingsSizeCstr.Parent = settingsBtn
+table.insert(minTapConstraints, settingsSizeCstr)
+settingsBtnRef = settingsBtn
 
 local distHeaderConstraint = Instance.new("UITextSizeConstraint")
 distHeaderConstraint.MinTextSize = 9
@@ -9396,7 +9418,8 @@ boltsHudCstr.Parent = boltsHudLbl
 
 local langToggleBtn = Instance.new("TextButton")
 langToggleBtn.Name = "LanguageToggleButton"
-langToggleBtn.Position = UDim2.new(1, -98, 0, 10)
+langToggleBtn.AnchorPoint = Vector2.new(1, 0)
+langToggleBtn.Position = UDim2.new(1, -56, 0, 10)
 langToggleBtn.Size = UDim2.fromOffset(44, 44)
 langToggleBtn.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
 langToggleBtn.Font = Enum.Font.GothamBlack
@@ -9408,9 +9431,12 @@ addCorner(langToggleBtn, 8)
 local langSizeCstr = Instance.new("UISizeConstraint")
 langSizeCstr.MinSize = Vector2.new(44, 44)
 langSizeCstr.Parent = langToggleBtn
+table.insert(minTapConstraints, langSizeCstr)
+langToggleBtnRef = langToggleBtn
 
 -- Thanh Tiến Độ 5 Khu Địa Hình (0M -> 1,000M)
 local progressTrack = Instance.new("Frame")
+progressTrackRef = progressTrack
 progressTrack.Name = "BiomeProgressTrack"
 progressTrack.Position = UDim2.fromOffset(10, 64)
 progressTrack.Size = UDim2.fromOffset(478, 8)
