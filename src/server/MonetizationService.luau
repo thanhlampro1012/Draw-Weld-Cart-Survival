@@ -84,6 +84,9 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		LoginStreak = DataManager.GetLoginStreakSnapshot(player, GameConfig.LOGIN_STREAK_REWARDS),
 		Achievements = DataManager.GetAchievementSnapshot(player),
 		WeeklyChallenge = DataManager.GetWeeklyChallengeSnapshot(player),
+		GraphicsQuality = DataManager.GetGraphicsQuality(player),
+		FriendCount = DataManager.GetFriendCount(player),
+		FriendBonusPct = math.floor(DataManager.GetFriendBonusRatio(player) * 100 + 0.5),
 		AssignedBayOrigin = CartBuilderService.GetBayOriginForPlayer(player),
 	})
 end

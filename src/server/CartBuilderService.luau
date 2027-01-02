@@ -40,8 +40,21 @@ local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local BadgeManager = require(script.Parent:WaitForChild("BadgeManager"))
 
 local CartBuilderService = {}
+
+local function hasAnyCartUpgrade(prof: DataManager.EngineerProfile?): boolean
+	if not prof then
+		return false
+	end
+	return prof.HasIronFrame
+		or prof.HasInkUpgrade
+		or prof.HasTurboNitro
+		or prof.HasExtraGarageSlot
+		or prof.HasTitaniumVIP
+		or prof.HasMonsterWheels
+end
 
 export type ActiveCartState = {
 	Owner: Player,
@@ -88,6 +101,7 @@ export type ActiveCartState = {
 	InitialBlocks: number,
 	Finished1000M: boolean,
 	Reported400MQuest: boolean,
+	Reported500MBadge: boolean,
 	BlockHazardHitClocks: { [string]: number },
 	CollectedSkyRings: { [string]: boolean },
 	TriggeredAirGates: { [string]: boolean },
@@ -283,6 +297,9 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 			end
 			if wasOverdrive then
 				DataManager.RecordOverdriveMeters(player, meters)
+			end
+			if meters >= 500 then
+				BadgeManager.AwardBadge(player, "Reach500M")
 			end
 			-- Ghi nhận tiến độ Thử Thách Tuần UTC cuối lượt chạy
 			local weekSpec = GameConfig.GetActiveWeeklyChallenge(math.floor(os.time() / (7 * 86400)))
@@ -1373,6 +1390,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unk
 		InitialBlocks = blockCount,
 		Finished1000M = false,
 		Reported400MQuest = false,
+		Reported500MBadge = false,
 		BlockHazardHitClocks = {},
 		CollectedSkyRings = {},
 		TriggeredAirGates = {},
@@ -1420,6 +1438,10 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unk
 		end)
 	end
 	AnalyticsTracker.LogOnboardingStep(player, 2, "FirstCartLaunched")
+	BadgeManager.AwardBadge(player, "FirstCartLaunch")
+	if hasAnyCartUpgrade(prof) or #cells > GameConfig.BASE_MAX_BLOCKS then
+		BadgeManager.AwardBadge(player, "MasterEngineer")
+	end
 	local launchQuest = GameConfig.DAILY_QUESTS.LaunchCarts3
 	if launchQuest and DataManager.AdvanceDailyQuest(player, launchQuest.Id, 1, launchQuest.Target, false) then
 		Localization.SendBanner(
@@ -2266,6 +2288,10 @@ function CartBuilderService.StepAll(dt: number)
 				)
 			end
 		end
+		if not st.Reported500MBadge and curMeters >= 500 then
+			st.Reported500MBadge = true
+			BadgeManager.AwardBadge(player, "Reach500M")
+		end
 		if st.IsOverdrive and not st.ReportedOverdrive500 and curMeters >= 500 then
 			st.ReportedOverdrive500 = true
 			local prevOd = if prof then prof.BestOverdriveMeters else 0
@@ -2306,11 +2332,17 @@ function CartBuilderService.StepAll(dt: number)
 				AnalyticsTracker.LogBoltsSource(player, jackpot, prof.GoldBolts, "Gameplay", if st.IsOverdrive then "Finish1000MOverdrive" else "Finish1000MJackpot")
 			end
 			st.IsNewDistanceRecord = DataManager.RecordRunDistance(player, GameConfig.TARGET_DISTANCE_M)
+			BadgeManager.AwardBadge(player, "Reach500M")
+			BadgeManager.AwardBadge(player, "Reach1000M")
 			if st.IsOverdrive then
 				DataManager.RecordOverdriveMeters(player, GameConfig.TARGET_DISTANCE_M)
 			end
 			if not st.UsedRocketWarp then
+				local prevBestFinish = if prof then prof.BestFinishTimeSec else 0
 				st.IsNewSpeedrunRecord = DataManager.RecordFinishTime(player, finishElapsed)
+				if (st.IsNewSpeedrunRecord and prevBestFinish > 0) or finishElapsed <= 40 then
+					BadgeManager.AwardBadge(player, "SpeedDemon")
+				end
 			end
 			CartBuilderService.RefreshEngineerBadge(player)
 			DataManager.RequestSavePlayer(player)

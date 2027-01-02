@@ -122,6 +122,16 @@ test("BoltsReceiptPolicy: DoubleBolts nhan doi gameplay nhung KHONG nhan doi goi
 	expect(BoltsReceiptPolicy.computeGrant(300, false, true) == 300, "goi IAP mac dinh dung 300")
 end)
 
+test("BoltsReceiptPolicy: FriendBonus (+10%/ban, toi da +30%) ap dung cho gameplay, KHONG ap dung cho IAP/giftcode", function()
+	expect(BoltsReceiptPolicy.computeGrant(100, false, false, 0.10) == 110, "1 ban phai cong +10%")
+	expect(BoltsReceiptPolicy.computeGrant(100, false, false, 0.20) == 120, "2 ban phai cong +20%")
+	expect(BoltsReceiptPolicy.computeGrant(100, false, false, 0.30) == 130, "3 ban phai cong +30%")
+	expect(BoltsReceiptPolicy.computeGrant(100, false, false, 0.60) == 130, "vuot 3 ban phai kep tran +30%")
+	expect(BoltsReceiptPolicy.computeGrant(100, true, false, 0.30) == 260, "DoubleBolts + 3 ban phai dat 260")
+	expect(BoltsReceiptPolicy.computeGrant(300, true, true, 0.30) == 300, "IAP/giftcode khong duoc cong FriendBonus")
+	expect(BoltsReceiptPolicy.computeGrant(120, false, true, 0.30) == 120, "giftcode F2P khong duoc cong FriendBonus")
+end)
+
 test("BoltsReceiptPolicy: luu loi chan chi tieu so du cho xac nhan va rollback chinh xac", function()
 	local ledger: BoltsReceiptPolicy.BoltsLedger = {
 		bolts = 65,

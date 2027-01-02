@@ -134,11 +134,14 @@ local musicMuted = false
 local bgmVolumeScale = 1.0
 local sfxVolumeScale = 1.0
 local reduceMotion = false
+local graphicsQuality = 2
+local lastLocalGraphicsChangeClock = 0
 localPlayer:SetAttribute("AudioMuted", false)
 localPlayer:SetAttribute("MusicMuted", false)
 localPlayer:SetAttribute("BgmVolumeScale", bgmVolumeScale)
 localPlayer:SetAttribute("SfxVolumeScale", sfxVolumeScale)
 localPlayer:SetAttribute("ReduceMotion", reduceMotion)
+localPlayer:SetAttribute("GraphicsQuality", graphicsQuality)
 local lastSfxClock: { [string]: number } = {}
 local uiSfxMap: { [string]: Sound } = {}
 local uiSfxBaseVol: { [string]: number } = {}
@@ -3125,13 +3128,24 @@ setCloseBtn.Activated:Connect(function()
 	settingsModal.Visible = false
 end)
 
+local settingsScroll = Instance.new("ScrollingFrame")
+settingsScroll.Name = "SettingsScroll"
+settingsScroll.Position = UDim2.fromOffset(10, 42)
+settingsScroll.Size = UDim2.new(1, -20, 1, -50)
+settingsScroll.CanvasSize = UDim2.fromOffset(0, 238)
+settingsScroll.ScrollBarThickness = 4
+settingsScroll.BackgroundTransparency = 1
+settingsScroll.BorderSizePixel = 0
+settingsScroll.ZIndex = 23
+settingsScroll.Parent = settingsModal
+
 local function makeSettingsRow(rowIdx: number): Frame
 	local f = Instance.new("Frame")
-	f.Position = UDim2.fromOffset(14, 46 + (rowIdx - 1) * 56)
-	f.Size = UDim2.new(1, -28, 0, 48)
+	f.Position = UDim2.fromOffset(2, (rowIdx - 1) * 48)
+	f.Size = UDim2.new(1, -6, 0, 42)
 	f.BackgroundColor3 = Color3.fromRGB(26, 34, 50)
 	f.ZIndex = 23
-	f.Parent = settingsModal
+	f.Parent = settingsScroll
 	addCorner(f, 9)
 	return f
 end
@@ -3234,7 +3248,53 @@ btnSfxUp.ZIndex = 24
 btnSfxUp.Parent = setSfxRow
 addCorner(btnSfxUp, 7)
 
-local setMotionRow = makeSettingsRow(3)
+local setGfxRow = makeSettingsRow(3)
+local setGfxLbl = Instance.new("TextLabel")
+setGfxLbl.Position = UDim2.fromOffset(12, 0)
+setGfxLbl.Size = UDim2.new(0.32, -8, 1, 0)
+setGfxLbl.BackgroundTransparency = 1
+setGfxLbl.Font = Enum.Font.GothamBold
+setGfxLbl.TextScaled = true
+setGfxLbl.TextXAlignment = Enum.TextXAlignment.Left
+setGfxLbl.TextColor3 = Color3.fromRGB(230, 240, 255)
+setGfxLbl.Text = Localization.GetGraphicsRowLabel(currentLang)
+setGfxLbl.ZIndex = 24
+setGfxLbl.Parent = setGfxRow
+local setGfxLblCap = Instance.new("UITextSizeConstraint")
+setGfxLblCap.MinTextSize = 9
+setGfxLblCap.MaxTextSize = 12
+setGfxLblCap.Parent = setGfxLbl
+
+local gfxBtnHolder = Instance.new("Frame")
+gfxBtnHolder.Name = "GraphicsQualityButtons"
+gfxBtnHolder.Position = UDim2.new(0.34, 0, 0.5, -15)
+gfxBtnHolder.Size = UDim2.new(0.66, -8, 0, 30)
+gfxBtnHolder.BackgroundTransparency = 1
+gfxBtnHolder.ZIndex = 24
+gfxBtnHolder.Parent = setGfxRow
+
+local gfxQualityBtns: { TextButton } = {}
+for qLevel = 1, 3 do
+	local qBtn = Instance.new("TextButton")
+	qBtn.Name = "GraphicsQualityBtn_" .. tostring(qLevel)
+	qBtn.Position = UDim2.new((qLevel - 1) / 3, if qLevel == 1 then 0 elseif qLevel == 2 then 2 else 4, 0, 0)
+	qBtn.Size = UDim2.new(1 / 3, -4, 1, 0)
+	qBtn.BackgroundColor3 = Color3.fromRGB(54, 66, 92)
+	qBtn.Font = Enum.Font.GothamBlack
+	qBtn.TextScaled = true
+	qBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+	qBtn.Text = Localization.GetGraphicsQualityLabel(qLevel, currentLang)
+	qBtn.ZIndex = 25
+	qBtn.Parent = gfxBtnHolder
+	addCorner(qBtn, 7)
+	local qCap = Instance.new("UITextSizeConstraint")
+	qCap.MinTextSize = 9
+	qCap.MaxTextSize = 12
+	qCap.Parent = qBtn
+	gfxQualityBtns[qLevel] = qBtn
+end
+
+local setMotionRow = makeSettingsRow(4)
 local setMotionLbl = Instance.new("TextLabel")
 setMotionLbl.Position = UDim2.fromOffset(12, 0)
 setMotionLbl.Size = UDim2.new(0.62, 0, 1, 0)
@@ -3250,7 +3310,7 @@ setMotionLbl.Parent = setMotionRow
 local btnReduceMotion = Instance.new("TextButton")
 btnReduceMotion.AnchorPoint = Vector2.new(1, 0.5)
 btnReduceMotion.Position = UDim2.new(1, -8, 0.5, 0)
-btnReduceMotion.Size = UDim2.fromOffset(92, 32)
+btnReduceMotion.Size = UDim2.fromOffset(92, 30)
 btnReduceMotion.BackgroundColor3 = Color3.fromRGB(64, 76, 98)
 btnReduceMotion.Font = Enum.Font.GothamBlack
 btnReduceMotion.TextSize = 12
@@ -3260,9 +3320,9 @@ btnReduceMotion.ZIndex = 24
 btnReduceMotion.Parent = setMotionRow
 addCorner(btnReduceMotion, 7)
 
-local setQuickRow = makeSettingsRow(4)
+local setQuickRow = makeSettingsRow(5)
 local btnSetGhost = Instance.new("TextButton")
-btnSetGhost.Position = UDim2.fromOffset(8, 8)
+btnSetGhost.Position = UDim2.fromOffset(8, 5)
 btnSetGhost.Size = UDim2.new(0.5, -12, 0, 32)
 btnSetGhost.BackgroundColor3 = Color3.fromRGB(48, 128, 148)
 btnSetGhost.Font = Enum.Font.GothamBlack
@@ -3274,7 +3334,7 @@ btnSetGhost.Parent = setQuickRow
 addCorner(btnSetGhost, 7)
 
 local btnSetLang = Instance.new("TextButton")
-btnSetLang.Position = UDim2.new(0.5, 4, 0, 8)
+btnSetLang.Position = UDim2.new(0.5, 4, 0, 5)
 btnSetLang.Size = UDim2.new(0.5, -12, 0, 32)
 btnSetLang.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
 btnSetLang.Font = Enum.Font.GothamBlack
@@ -3289,6 +3349,16 @@ local function syncSettingsModalUi()
 	setTitle.Text = tr("CÀI ĐẶT & TRỢ NĂNG", "SETTINGS & ACCESSIBILITY")
 	setBgmLbl.Text = tr("Nhạc Nền (BGM)", "Music (BGM)")
 	setSfxLbl.Text = tr("Hiệu Ứng (SFX)", "Effects (SFX)")
+	setGfxLbl.Text = Localization.GetGraphicsRowLabel(currentLang)
+	for qLevel = 1, 3 do
+		local qBtn = gfxQualityBtns[qLevel]
+		if qBtn then
+			local isActive = (graphicsQuality == qLevel)
+			qBtn.Text = Localization.GetGraphicsQualityLabel(qLevel, currentLang)
+			qBtn.BackgroundColor3 = if isActive then Color3.fromRGB(42, 158, 96) else Color3.fromRGB(54, 66, 92)
+			qBtn.TextColor3 = if isActive then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(208, 222, 242)
+		end
+	end
 	setMotionLbl.Text = tr("Giảm Chuyển Động (Rung/Xoay)", "Reduce Motion (Shake/Spin)")
 	setBgmVal.Text = string.format("%d%%", math.floor(bgmVolumeScale * 100 + 0.5))
 	setSfxVal.Text = string.format("%d%%", math.floor(sfxVolumeScale * 100 + 0.5))
@@ -3297,6 +3367,25 @@ local function syncSettingsModalUi()
 	btnSetGhost.Text = if ghostHidden then tr("BÓNG MA: TẮT", "PB GHOST: OFF") else tr("BÓNG MA: BẬT", "PB GHOST: ON")
 	btnSetGhost.BackgroundColor3 = if ghostHidden then Color3.fromRGB(78, 72, 88) else Color3.fromRGB(48, 128, 148)
 	btnSetLang.Text = tr("NGÔN NGỮ: ", "LANG: ") .. (if currentLang == "vi" then "TIẾNG VIỆT" else "ENGLISH")
+end
+
+local function applyGraphicsQualityChoice(nextQuality: number)
+	local clamped = math.clamp(math.floor(nextQuality), 1, 3)
+	graphicsQuality = clamped
+	lastLocalGraphicsChangeClock = os.clock()
+	localPlayer:SetAttribute("GraphicsQuality", clamped)
+	ctrlRemote:FireServer("SetGraphicsQuality", clamped)
+	syncSettingsModalUi()
+	playUiSfx("Click", 2.08)
+end
+
+for qLevel = 1, 3 do
+	local qBtn = gfxQualityBtns[qLevel]
+	if qBtn then
+		qBtn.Activated:Connect(function()
+			applyGraphicsQualityChoice(qLevel)
+		end)
+	end
 end
 
 local function applyBgmScale(nextScale: number)
@@ -3606,6 +3695,14 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	end
 	if typeof(perks.AssignedBayOrigin) == "Vector3" then
 		assignedBayOrigin = perks.AssignedBayOrigin
+	end
+	if typeof(perks.GraphicsQuality) == "number" and (os.clock() - lastLocalGraphicsChangeClock) >= 1.0 then
+		local syncedQ = math.clamp(math.floor(perks.GraphicsQuality), 1, 3)
+		if syncedQ ~= graphicsQuality then
+			graphicsQuality = syncedQ
+			localPlayer:SetAttribute("GraphicsQuality", syncedQ)
+			syncSettingsModalUi()
+		end
 	end
 
 	applyShopLanguageAndPerks(perks)

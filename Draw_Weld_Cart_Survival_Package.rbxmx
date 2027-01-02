@@ -39,13 +39,23 @@ export type BoltsLedger = {
 	receipts: { [string]: boolean },
 }
 
--- Gói mua IAP không bao giờ nhân đôi theo quyền DoubleBolts; chỉ thưởng gameplay mới nhân 2.
-function BoltsReceiptPolicy.computeGrant(baseAmount: number, hasDoubleBolts: boolean, skipMultiplier: boolean): number
+-- Gói mua IAP / Giftcode không bao giờ nhân đôi hay cộng FriendBonus; chỉ thưởng gameplay mới nhân 2 & +FriendBonus (tối đa +30%).
+function BoltsReceiptPolicy.computeGrant(
+	baseAmount: number,
+	hasDoubleBolts: boolean,
+	skipMultiplier: boolean,
+	friendBonusRatio: number?
+): number
 	if baseAmount ~= baseAmount or baseAmount <= 0 or baseAmount >= math.huge then
 		return 0
 	end
 	local mult = if (not skipMultiplier and hasDoubleBolts) then 2 else 1
-	return math.floor(baseAmount * mult)
+	local baseGranted = math.floor(baseAmount * mult)
+	if not skipMultiplier and friendBonusRatio and friendBonusRatio == friendBonusRatio and friendBonusRatio > 0 then
+		local clampedBonus = math.min(0.30, friendBonusRatio)
+		return math.floor(baseGranted * (1 + clampedBonus) + 0.5)
+	end
+	return baseGranted
 end
 
 -- Tách Bolts đang chờ xác nhận lưu khỏi số dư có thể tiêu để chế xe.
@@ -827,6 +837,48 @@ GameConfig.SOUNDS = {
 	WorkshopBgm = "rbxassetid://1848354536",
 }
 
+-- 14. Hệ thống 5 Huy Hiệu Roblox (BadgeService - điền BadgeId thật từ Creator Hub sau)
+export type BadgeSpec = {
+	Id: number,
+	Name: string,
+	NameEn: string,
+}
+
+GameConfig.BADGES = {
+	FirstCartLaunch = {
+		Id = 0,
+		Name = "Chuyến Phóng Xe Đầu Tiên",
+		NameEn = "First Cart Launch",
+	},
+	Reach500M = {
+		Id = 0,
+		Name = "Vượt Mốc 500M Hẻm Núi",
+		NameEn = "500M Canyon Survivor",
+	},
+	Reach1000M = {
+		Id = 0,
+		Name = "Chinh Phục Đài Vinh Quang 1,000M",
+		NameEn = "1,000M Victory Conqueror",
+	},
+	MasterEngineer = {
+		Id = 0,
+		Name = "Kỹ Sư Chế Tạo Bậc Thầy",
+		NameEn = "Master Cart Engineer",
+	},
+	SpeedDemon = {
+		Id = 0,
+		Name = "Ác Quỷ Tốc Độ Speedrun",
+		NameEn = "Speedrun Demon",
+	},
+} :: { [string]: BadgeSpec }
+
+-- 14b. Thưởng Chơi Cùng Bạn Bè (+10% / bạn cùng server, tối đa +30% Ốc Vít Vàng từ gameplay)
+GameConfig.FRIEND_BONUS = {
+	BonusPerFriend = 0.10,
+	MaxBonus = 0.30,
+	MaxFriendsCounted = 3,
+}
+
 return GameConfig
 ]]></ProtectedString>
 				</Properties>
@@ -1145,6 +1197,22 @@ function Localization.GetRankTitle(bestMeters: number, lang: LangCode): string
 	return Localization.Pick(lang, "Tân Binh Vẽ Xe", "Rookie Cart Builder")
 end
 
+local GRAPHICS_QUALITY_LABELS: { [number]: { vi: string, en: string } } = {
+	[1] = { vi = "Thấp", en = "Low" },
+	[2] = { vi = "Vừa", en = "Medium" },
+	[3] = { vi = "Cao", en = "High" },
+}
+
+function Localization.GetGraphicsQualityLabel(level: number, lang: LangCode): string
+	local clamped = math.clamp(math.floor(level), 1, 3)
+	local item = GRAPHICS_QUALITY_LABELS[clamped] or GRAPHICS_QUALITY_LABELS[2]
+	return if lang == "vi" then item.vi else item.en
+end
+
+function Localization.GetGraphicsRowLabel(lang: LangCode): string
+	return Localization.Pick(lang, "Đồ Họa", "Graphics")
+end
+
 return Localization
 ]]></ProtectedString>
 				</Properties>
@@ -1438,6 +1506,84 @@ return AnalyticsTracker
 				</Properties>
 			</Item>
 			<Item class="ModuleScript" referent="RBXPKG0019">
+				<Properties>
+					<string name="Name">BadgeManager</string>
+					<string name="ScriptGuid">{6EFD62A8-A951-5EDD-BD13-1518AFB1B164}</string>
+					<ProtectedString name="Source"><![CDATA[--!strict
+-- Quản lý trao 5 Huy Hiệu Roblox (BadgeService) an toàn cho Draw & Weld Cart Survival:
+-- Bọc pcall hoàn toàn, tự bỏ qua êm khi Id <= 0 hoặc trong Studio, chống gọi trùng trong phiên theo [Player].
+
+local BadgeService = game:GetService("BadgeService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local Localization = require(Shared:WaitForChild("Localization"))
+local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
+
+local BadgeManager = {}
+
+local awardedBadgesSession: { [Player]: { [string]: boolean } } = {}
+
+function BadgeManager.AwardBadge(player: Player, badgeKey: string)
+	if player.Parent ~= Players then
+		return
+	end
+	local badge = GameConfig.BADGES[badgeKey]
+	if not badge then
+		return
+	end
+
+	local sessionSet = awardedBadgesSession[player]
+	if not sessionSet then
+		sessionSet = {}
+		awardedBadgesSession[player] = sessionSet
+	end
+	if sessionSet[badgeKey] then
+		return
+	end
+	sessionSet[badgeKey] = true
+
+	if badge.Id <= 0 or RunService:IsStudio() then
+		return
+	end
+
+	local badgeId = badge.Id
+	local badgeNameVi = badge.Name
+	local badgeNameEn = badge.NameEn
+	task.spawn(function()
+		local okHas, alreadyHas = pcall(function()
+			return BadgeService:UserHasBadgeAsync(player.UserId, badgeId)
+		end)
+		if okHas and alreadyHas then
+			return
+		end
+		local okAward = pcall(function()
+			BadgeService:AwardBadgeAsync(player.UserId, badgeId)
+		end)
+		if okAward and player.Parent == Players then
+			Localization.SendBanner(
+				RemotesInit.GetEvent("GameBannerAlert"),
+				player,
+				"ĐẠT HUY HIỆU ROBLOX: " .. badgeNameVi .. "!",
+				"ROBLOX BADGE EARNED: " .. badgeNameEn .. "!",
+				Color3.fromRGB(255, 225, 95)
+			)
+		end
+	end)
+end
+
+function BadgeManager.CleanupPlayer(player: Player)
+	awardedBadgesSession[player] = nil
+end
+
+return BadgeManager
+]]></ProtectedString>
+				</Properties>
+			</Item>
+			<Item class="ModuleScript" referent="RBXPKG0020">
 				<Properties>
 					<string name="Name">CanyonTrackBuilder</string>
 					<string name="ScriptGuid">{7E239434-6D42-506F-AFC6-157BD5E8EB73}</string>
@@ -3059,7 +3205,7 @@ return CanyonTrackBuilder
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="ModuleScript" referent="RBXPKG0020">
+			<Item class="ModuleScript" referent="RBXPKG0021">
 				<Properties>
 					<string name="Name">CartBuilderService</string>
 					<string name="ScriptGuid">{E532FA92-2723-5D45-9D38-A44ACF315F84}</string>
@@ -3105,8 +3251,21 @@ local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local BadgeManager = require(script.Parent:WaitForChild("BadgeManager"))
 
 local CartBuilderService = {}
+
+local function hasAnyCartUpgrade(prof: DataManager.EngineerProfile?): boolean
+	if not prof then
+		return false
+	end
+	return prof.HasIronFrame
+		or prof.HasInkUpgrade
+		or prof.HasTurboNitro
+		or prof.HasExtraGarageSlot
+		or prof.HasTitaniumVIP
+		or prof.HasMonsterWheels
+end
 
 export type ActiveCartState = {
 	Owner: Player,
@@ -3153,6 +3312,7 @@ export type ActiveCartState = {
 	InitialBlocks: number,
 	Finished1000M: boolean,
 	Reported400MQuest: boolean,
+	Reported500MBadge: boolean,
 	BlockHazardHitClocks: { [string]: number },
 	CollectedSkyRings: { [string]: boolean },
 	TriggeredAirGates: { [string]: boolean },
@@ -3348,6 +3508,9 @@ function CartBuilderService.RecallAndRewardPlayer(player: Player, reasonPrefix: 
 			end
 			if wasOverdrive then
 				DataManager.RecordOverdriveMeters(player, meters)
+			end
+			if meters >= 500 then
+				BadgeManager.AwardBadge(player, "Reach500M")
 			end
 			-- Ghi nhận tiến độ Thử Thách Tuần UTC cuối lượt chạy
 			local weekSpec = GameConfig.GetActiveWeeklyChallenge(math.floor(os.time() / (7 * 86400)))
@@ -4438,6 +4601,7 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unk
 		InitialBlocks = blockCount,
 		Finished1000M = false,
 		Reported400MQuest = false,
+		Reported500MBadge = false,
 		BlockHazardHitClocks = {},
 		CollectedSkyRings = {},
 		TriggeredAirGates = {},
@@ -4485,6 +4649,10 @@ function CartBuilderService.SpawnCartFromBlueprint(player: Player, rawCells: unk
 		end)
 	end
 	AnalyticsTracker.LogOnboardingStep(player, 2, "FirstCartLaunched")
+	BadgeManager.AwardBadge(player, "FirstCartLaunch")
+	if hasAnyCartUpgrade(prof) or #cells > GameConfig.BASE_MAX_BLOCKS then
+		BadgeManager.AwardBadge(player, "MasterEngineer")
+	end
 	local launchQuest = GameConfig.DAILY_QUESTS.LaunchCarts3
 	if launchQuest and DataManager.AdvanceDailyQuest(player, launchQuest.Id, 1, launchQuest.Target, false) then
 		Localization.SendBanner(
@@ -5331,6 +5499,10 @@ function CartBuilderService.StepAll(dt: number)
 				)
 			end
 		end
+		if not st.Reported500MBadge and curMeters >= 500 then
+			st.Reported500MBadge = true
+			BadgeManager.AwardBadge(player, "Reach500M")
+		end
 		if st.IsOverdrive and not st.ReportedOverdrive500 and curMeters >= 500 then
 			st.ReportedOverdrive500 = true
 			local prevOd = if prof then prof.BestOverdriveMeters else 0
@@ -5371,11 +5543,17 @@ function CartBuilderService.StepAll(dt: number)
 				AnalyticsTracker.LogBoltsSource(player, jackpot, prof.GoldBolts, "Gameplay", if st.IsOverdrive then "Finish1000MOverdrive" else "Finish1000MJackpot")
 			end
 			st.IsNewDistanceRecord = DataManager.RecordRunDistance(player, GameConfig.TARGET_DISTANCE_M)
+			BadgeManager.AwardBadge(player, "Reach500M")
+			BadgeManager.AwardBadge(player, "Reach1000M")
 			if st.IsOverdrive then
 				DataManager.RecordOverdriveMeters(player, GameConfig.TARGET_DISTANCE_M)
 			end
 			if not st.UsedRocketWarp then
+				local prevBestFinish = if prof then prof.BestFinishTimeSec else 0
 				st.IsNewSpeedrunRecord = DataManager.RecordFinishTime(player, finishElapsed)
+				if (st.IsNewSpeedrunRecord and prevBestFinish > 0) or finishElapsed <= 40 then
+					BadgeManager.AwardBadge(player, "SpeedDemon")
+				end
 			end
 			CartBuilderService.RefreshEngineerBadge(player)
 			DataManager.RequestSavePlayer(player)
@@ -5426,7 +5604,7 @@ return CartBuilderService
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="ModuleScript" referent="RBXPKG0021">
+			<Item class="ModuleScript" referent="RBXPKG0022">
 				<Properties>
 					<string name="Name">DataManager</string>
 					<string name="ScriptGuid">{7ABED693-042B-58B4-BD3F-DA8AF409EF5C}</string>
@@ -5443,6 +5621,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BoltsReceiptPolicy = require(Shared:WaitForChild("BoltsReceiptPolicy"))
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
 
 local DataManager = {}
 
@@ -5567,11 +5746,13 @@ export type EngineerProfile = {
 	WeeklyChallengeWeekKey: number,
 	WeeklyChallengeProgress: number,
 	WeeklyChallengeClaimed: boolean,
+	GraphicsQuality: number,
 	ProcessedReceipts: { string },
 	LoadedFromStore: boolean,
 }
 
 local profiles: { [Player]: EngineerProfile } = {}
+local friendCountCache: { [Player]: number } = {}
 local loadingPlayers: { [Player]: boolean } = {}
 local lockOwned: { [Player]: boolean } = {}
 local savingLocks: { [Player]: boolean } = {}
@@ -5635,6 +5816,7 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 		WeeklyChallengeWeekKey = getCurrentUtcWeekKey(),
 		WeeklyChallengeProgress = 0,
 		WeeklyChallengeClaimed = false,
+		GraphicsQuality = 2,
 		ProcessedReceipts = {},
 		LoadedFromStore = loadedOk,
 	}
@@ -5996,6 +6178,10 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					prof.WeeklyChallengeWeekKey = wKey
 					prof.WeeklyChallengeProgress = wProg
 					prof.WeeklyChallengeClaimed = wClaimed
+					local savedGfx = tonumber(saved.GraphicsQuality)
+					if savedGfx and savedGfx == savedGfx and savedGfx >= 1 and savedGfx <= 3 then
+						prof.GraphicsQuality = math.clamp(math.floor(savedGfx), 1, 3)
+					end
 					if type(saved.ProcessedReceipts) == "table" then
 						local savedReceipts = saved.ProcessedReceipts :: { unknown }
 						for i = 1, math.min(#savedReceipts, MAX_SAVED_RECEIPTS) do
@@ -6170,6 +6356,7 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 			WeeklyChallengeWeekKey = cleanWeekKey,
 			WeeklyChallengeProgress = cleanWeekProg,
 			WeeklyChallengeClaimed = cleanWeekClaimed,
+			GraphicsQuality = math.clamp(math.floor(curProf.GraphicsQuality), 1, 3),
 			LoginStreakCount = math.max(0, math.floor(curProf.LoginStreakCount)),
 			LastLoginClaimDayKey = math.max(0, math.floor(curProf.LastLoginClaimDayKey)),
 			ProcessedReceipts = table.clone(curProf.ProcessedReceipts),
@@ -6440,12 +6627,56 @@ function DataManager.GetMaterialTierForPlayer(player: Player): string
 	return "Wood"
 end
 
+function DataManager.GetGraphicsQuality(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 2
+	end
+	return math.clamp(math.floor(prof.GraphicsQuality), 1, 3)
+end
+
+function DataManager.SetGraphicsQuality(player: Player, quality: number): boolean
+	local prof = profiles[player]
+	if not prof or quality ~= quality or math.abs(quality) >= math.huge then
+		return false
+	end
+	local clamped = math.clamp(math.floor(quality), 1, 3)
+	if prof.GraphicsQuality == clamped then
+		return false
+	end
+	prof.GraphicsQuality = clamped
+	return true
+end
+
+function DataManager.SetFriendCount(player: Player, friendCount: number): boolean
+	local clamped = math.max(0, math.floor(friendCount))
+	local prev = friendCountCache[player] or 0
+	if prev == clamped then
+		return false
+	end
+	friendCountCache[player] = clamped
+	return true
+end
+
+function DataManager.GetFriendCount(player: Player): number
+	return friendCountCache[player] or 0
+end
+
+function DataManager.GetFriendBonusRatio(player: Player): number
+	local count = friendCountCache[player] or 0
+	if count <= 0 then
+		return 0
+	end
+	return math.min(GameConfig.FRIEND_BONUS.MaxBonus, count * GameConfig.FRIEND_BONUS.BonusPerFriend)
+end
+
 function DataManager.AddBolts(player: Player, baseAmount: number, skipMultiplier: boolean?): number
 	local prof = profiles[player]
 	if not prof then
 		return 0
 	end
-	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true)
+	local friendRatio = if skipMultiplier == true then 0 else DataManager.GetFriendBonusRatio(player)
+	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true, friendRatio)
 	if granted <= 0 then
 		return 0
 	end
@@ -7155,6 +7386,7 @@ function DataManager.CleanupPlayer(player: Player)
 	closingPlayers[player] = true
 	reservedBolts[player] = nil
 	removedReceipts[player] = nil
+	friendCountCache[player] = nil
 	local prof = profiles[player]
 	if prof and prof.BestMeters >= 10 then
 		DataManager.SubmitGlobalBestMeters(player, prof.BestMeters, true)
@@ -7233,7 +7465,7 @@ return DataManager
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="Script" referent="RBXPKG0022">
+			<Item class="Script" referent="RBXPKG0023">
 				<Properties>
 					<string name="Name">Main</string>
 					<string name="ScriptGuid">{47303F87-9BB0-5115-9D9B-9A6DDEECEF27}</string>
@@ -7252,6 +7484,7 @@ local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 local CanyonTrackBuilder = require(script.Parent:WaitForChild("CanyonTrackBuilder"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local BadgeManager = require(script.Parent:WaitForChild("BadgeManager"))
 local CartBuilderService = require(script.Parent:WaitForChild("CartBuilderService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 
@@ -7265,6 +7498,8 @@ MonetizationService.Init()
 local lastSlotSaveClock: { [Player]: number } = {}
 local lastCopyTopClock: { [Player]: number } = {}
 local lastLangSwitchClock: { [Player]: number } = {}
+local lastGraphicsSwitchClock: { [Player]: number } = {}
+local friendPairCache: { [Player]: { [number]: boolean } } = {}
 
 local function sanitizeSlotCellsForPlayer(player: Player, rawCells: unknown): { { number } }
 	local out: { { number } } = {}
@@ -7385,7 +7620,8 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	if slotIdx < 1 or slotIdx > GameConfig.BLUEPRINT_SLOT_COUNT then
 		return
 	end
-	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
+	local slotProf = DataManager.GetProfile(player)
+	if not slotProf or not DataManager.IsReady(player) then
 		return
 	end
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
@@ -7412,6 +7648,17 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 			Color3.fromRGB(255, 165, 85)
 		)
 		return
+	end
+
+	local hasUpgradedBlueprint = slotProf.HasIronFrame
+		or slotProf.HasInkUpgrade
+		or slotProf.HasTurboNitro
+		or slotProf.HasExtraGarageSlot
+		or slotProf.HasTitaniumVIP
+		or slotProf.HasMonsterWheels
+		or (#savedCells > GameConfig.BASE_MAX_BLOCKS)
+	if hasUpgradedBlueprint then
+		BadgeManager.AwardBadge(player, "MasterEngineer")
 	end
 
 	DataManager.RequestSavePlayer(player)
@@ -7552,14 +7799,112 @@ RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: 
 			CartBuilderService.RefreshEngineerBadge(player)
 			MonetizationService.SyncPerks(player, false)
 		end
+	elseif cmd == "SetGraphicsQuality" then
+		local now = os.clock()
+		if lastGraphicsSwitchClock[player] and (now - lastGraphicsSwitchClock[player]) < 0.25 then
+			return
+		end
+		if typeof(flag) ~= "number" or flag ~= flag or math.abs(flag) >= math.huge then
+			return
+		end
+		if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
+			return
+		end
+		lastGraphicsSwitchClock[player] = now
+		local clampedQ = math.clamp(math.floor(flag), 1, 3)
+		if DataManager.SetGraphicsQuality(player, clampedQ) then
+			DataManager.RequestSavePlayer(player)
+			MonetizationService.SyncPerks(player, false)
+		end
 	end
 end)
 
--- 3. Quản lý vòng đời Kỹ sư vào / rời phòng
+-- 3. Quản lý vòng đời Kỹ sư vào / rời phòng & Thưởng Chơi Cùng Bạn Bè (+10%/bạn, tối đa +30%)
 local charAddedConns: { [Player]: RBXScriptConnection } = {}
 local lastProfileDigest: { [Player]: string } = {}
 local lastVoteChampClock: { [Player]: number } = {}
 local votedChampionUsers: { [Player]: { [number]: boolean } } = {}
+
+local function checkFriendsCached(plr: Player, other: Player): boolean
+	if plr == other or plr.UserId <= 0 or other.UserId <= 0 then
+		return false
+	end
+	local cache = friendPairCache[plr]
+	if not cache then
+		cache = {}
+		friendPairCache[plr] = cache
+	end
+	local cached = cache[other.UserId]
+	if cached ~= nil then
+		return cached
+	end
+	local ok, isFriend = pcall(function()
+		return plr:IsFriendsWithAsync(other.UserId)
+	end)
+	if ok then
+		local val = (isFriend == true)
+		if plr.Parent == Players and friendPairCache[plr] == cache then
+			cache[other.UserId] = val
+		end
+		if other.Parent == Players then
+			local otherCache = friendPairCache[other]
+			if not otherCache then
+				otherCache = {}
+				friendPairCache[other] = otherCache
+			end
+			otherCache[plr.UserId] = val
+		end
+		return val
+	end
+	return false
+end
+
+local function refreshFriendBonusesForAll(notifyPlayer: Player?, excludedPlayer: Player?)
+	task.spawn(function()
+		local playersList = Players:GetPlayers()
+		for _, plr in ipairs(playersList) do
+			if plr ~= excludedPlayer and plr.Parent == Players then
+				local friendCount = 0
+				for _, other in ipairs(playersList) do
+					if other ~= plr and other ~= excludedPlayer and other.Parent == Players and checkFriendsCached(plr, other) then
+						friendCount += 1
+					end
+				end
+				local changed = DataManager.SetFriendCount(plr, friendCount)
+				if changed and DataManager.GetProfile(plr) then
+					MonetizationService.SyncPerks(plr, false)
+				end
+				if notifyPlayer == plr and friendCount > 0 then
+					local pct = math.min(
+						math.floor(GameConfig.FRIEND_BONUS.MaxBonus * 100 + 0.5),
+						math.floor(friendCount * GameConfig.FRIEND_BONUS.BonusPerFriend * 100 + 0.5)
+					)
+					local targetPlr = plr
+					local countSnap = friendCount
+					task.delay(5.5, function()
+						if targetPlr.Parent == Players then
+							Localization.SendBanner(
+								RemotesInit.GetEvent("GameBannerAlert"),
+								targetPlr,
+								string.format(
+									"THƯỞNG BẠN BÈ: Đang chơi cùng %d người bạn (+%d%% Ốc Vít Vàng mọi lượt chạy)!",
+									countSnap,
+									pct
+								),
+								string.format(
+									"FRIEND BONUS: Playing with %d friend(s) (+%d%% Gold Bolts on gameplay)!",
+									countSnap,
+									pct
+								),
+								Color3.fromRGB(115, 240, 165)
+							)
+						end
+					end)
+				end
+			end
+		end
+	end)
+end
 
 type SprintScoreEntry = {
 	Meters: number,
@@ -7577,6 +7922,7 @@ local function onPlayerAdded(player: Player)
 	end
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedWorkshop")
 	MonetizationService.CheckOwnedPasses(player)
+	refreshFriendBonusesForAll(player, nil)
 	local sentInitialBlueprint = false
 
 	local function onChar(char: Model)
@@ -7632,14 +7978,21 @@ Players.PlayerRemoving:Connect(function(player)
 	lastSlotSaveClock[player] = nil
 	lastCopyTopClock[player] = nil
 	lastLangSwitchClock[player] = nil
+	lastGraphicsSwitchClock[player] = nil
+	friendPairCache[player] = nil
+	for _, cachedPeers in pairs(friendPairCache) do
+		cachedPeers[player.UserId] = nil
+	end
 	lastProfileDigest[player] = nil
 	lastVoteChampClock[player] = nil
 	votedChampionUsers[player] = nil
 	sprintScores[player] = nil
+	BadgeManager.CleanupPlayer(player)
 	CartBuilderService.CleanupPlayer(player)
 	MonetizationService.CleanupPlayer(player)
 	AnalyticsTracker.CleanupPlayer(player)
 	DataManager.CleanupPlayer(player)
+	task.defer(refreshFriendBonusesForAll, nil, player)
 end)
 
 -- 4. Cập nhật Bảng Điện Tử Vinh Danh Kỹ Sư Đỉnh Đồi (Top 5 phòng & Bệ Trưng Bày Quán Quân 3D mỗi 5 giây)
@@ -8251,7 +8604,7 @@ print(string.format("[DrawWeldCartSurvival - %s] Khoi tao thanh cong! Xuong ve x
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="ModuleScript" referent="RBXPKG0023">
+			<Item class="ModuleScript" referent="RBXPKG0024">
 				<Properties>
 					<string name="Name">MonetizationService</string>
 					<string name="ScriptGuid">{EC2F228D-61E5-5C1C-A3EA-5F0D1C1B8D4A}</string>
@@ -8341,6 +8694,9 @@ function MonetizationService.SyncPerks(player: Player, includeSavedBlueprint: bo
 		LoginStreak = DataManager.GetLoginStreakSnapshot(player, GameConfig.LOGIN_STREAK_REWARDS),
 		Achievements = DataManager.GetAchievementSnapshot(player),
 		WeeklyChallenge = DataManager.GetWeeklyChallengeSnapshot(player),
+		GraphicsQuality = DataManager.GetGraphicsQuality(player),
+		FriendCount = DataManager.GetFriendCount(player),
+		FriendBonusPct = math.floor(DataManager.GetFriendBonusRatio(player) * 100 + 0.5),
 		AssignedBayOrigin = CartBuilderService.GetBayOriginForPlayer(player),
 	})
 end
@@ -9132,8 +9488,8 @@ return MonetizationService
 				</Properties>
 			</Item>
 		</Item>
-		<Item class="Folder" referent="RBXPKG0024"><Properties><string name="Name">Client</string></Properties>
-			<Item class="LocalScript" referent="RBXPKG0025">
+		<Item class="Folder" referent="RBXPKG0025"><Properties><string name="Name">Client</string></Properties>
+			<Item class="LocalScript" referent="RBXPKG0026">
 				<Properties>
 					<string name="Name">CartDesignerHUD</string>
 					<string name="ScriptGuid">{76B007CB-38FD-58FD-A282-0EDACDF2C1AE}</string>
@@ -9273,11 +9629,14 @@ local musicMuted = false
 local bgmVolumeScale = 1.0
 local sfxVolumeScale = 1.0
 local reduceMotion = false
+local graphicsQuality = 2
+local lastLocalGraphicsChangeClock = 0
 localPlayer:SetAttribute("AudioMuted", false)
 localPlayer:SetAttribute("MusicMuted", false)
 localPlayer:SetAttribute("BgmVolumeScale", bgmVolumeScale)
 localPlayer:SetAttribute("SfxVolumeScale", sfxVolumeScale)
 localPlayer:SetAttribute("ReduceMotion", reduceMotion)
+localPlayer:SetAttribute("GraphicsQuality", graphicsQuality)
 local lastSfxClock: { [string]: number } = {}
 local uiSfxMap: { [string]: Sound } = {}
 local uiSfxBaseVol: { [string]: number } = {}
@@ -12264,13 +12623,24 @@ setCloseBtn.Activated:Connect(function()
 	settingsModal.Visible = false
 end)
 
+local settingsScroll = Instance.new("ScrollingFrame")
+settingsScroll.Name = "SettingsScroll"
+settingsScroll.Position = UDim2.fromOffset(10, 42)
+settingsScroll.Size = UDim2.new(1, -20, 1, -50)
+settingsScroll.CanvasSize = UDim2.fromOffset(0, 238)
+settingsScroll.ScrollBarThickness = 4
+settingsScroll.BackgroundTransparency = 1
+settingsScroll.BorderSizePixel = 0
+settingsScroll.ZIndex = 23
+settingsScroll.Parent = settingsModal
+
 local function makeSettingsRow(rowIdx: number): Frame
 	local f = Instance.new("Frame")
-	f.Position = UDim2.fromOffset(14, 46 + (rowIdx - 1) * 56)
-	f.Size = UDim2.new(1, -28, 0, 48)
+	f.Position = UDim2.fromOffset(2, (rowIdx - 1) * 48)
+	f.Size = UDim2.new(1, -6, 0, 42)
 	f.BackgroundColor3 = Color3.fromRGB(26, 34, 50)
 	f.ZIndex = 23
-	f.Parent = settingsModal
+	f.Parent = settingsScroll
 	addCorner(f, 9)
 	return f
 end
@@ -12373,7 +12743,53 @@ btnSfxUp.ZIndex = 24
 btnSfxUp.Parent = setSfxRow
 addCorner(btnSfxUp, 7)
 
-local setMotionRow = makeSettingsRow(3)
+local setGfxRow = makeSettingsRow(3)
+local setGfxLbl = Instance.new("TextLabel")
+setGfxLbl.Position = UDim2.fromOffset(12, 0)
+setGfxLbl.Size = UDim2.new(0.32, -8, 1, 0)
+setGfxLbl.BackgroundTransparency = 1
+setGfxLbl.Font = Enum.Font.GothamBold
+setGfxLbl.TextScaled = true
+setGfxLbl.TextXAlignment = Enum.TextXAlignment.Left
+setGfxLbl.TextColor3 = Color3.fromRGB(230, 240, 255)
+setGfxLbl.Text = Localization.GetGraphicsRowLabel(currentLang)
+setGfxLbl.ZIndex = 24
+setGfxLbl.Parent = setGfxRow
+local setGfxLblCap = Instance.new("UITextSizeConstraint")
+setGfxLblCap.MinTextSize = 9
+setGfxLblCap.MaxTextSize = 12
+setGfxLblCap.Parent = setGfxLbl
+
+local gfxBtnHolder = Instance.new("Frame")
+gfxBtnHolder.Name = "GraphicsQualityButtons"
+gfxBtnHolder.Position = UDim2.new(0.34, 0, 0.5, -15)
+gfxBtnHolder.Size = UDim2.new(0.66, -8, 0, 30)
+gfxBtnHolder.BackgroundTransparency = 1
+gfxBtnHolder.ZIndex = 24
+gfxBtnHolder.Parent = setGfxRow
+
+local gfxQualityBtns: { TextButton } = {}
+for qLevel = 1, 3 do
+	local qBtn = Instance.new("TextButton")
+	qBtn.Name = "GraphicsQualityBtn_" .. tostring(qLevel)
+	qBtn.Position = UDim2.new((qLevel - 1) / 3, if qLevel == 1 then 0 elseif qLevel == 2 then 2 else 4, 0, 0)
+	qBtn.Size = UDim2.new(1 / 3, -4, 1, 0)
+	qBtn.BackgroundColor3 = Color3.fromRGB(54, 66, 92)
+	qBtn.Font = Enum.Font.GothamBlack
+	qBtn.TextScaled = true
+	qBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+	qBtn.Text = Localization.GetGraphicsQualityLabel(qLevel, currentLang)
+	qBtn.ZIndex = 25
+	qBtn.Parent = gfxBtnHolder
+	addCorner(qBtn, 7)
+	local qCap = Instance.new("UITextSizeConstraint")
+	qCap.MinTextSize = 9
+	qCap.MaxTextSize = 12
+	qCap.Parent = qBtn
+	gfxQualityBtns[qLevel] = qBtn
+end
+
+local setMotionRow = makeSettingsRow(4)
 local setMotionLbl = Instance.new("TextLabel")
 setMotionLbl.Position = UDim2.fromOffset(12, 0)
 setMotionLbl.Size = UDim2.new(0.62, 0, 1, 0)
@@ -12389,7 +12805,7 @@ setMotionLbl.Parent = setMotionRow
 local btnReduceMotion = Instance.new("TextButton")
 btnReduceMotion.AnchorPoint = Vector2.new(1, 0.5)
 btnReduceMotion.Position = UDim2.new(1, -8, 0.5, 0)
-btnReduceMotion.Size = UDim2.fromOffset(92, 32)
+btnReduceMotion.Size = UDim2.fromOffset(92, 30)
 btnReduceMotion.BackgroundColor3 = Color3.fromRGB(64, 76, 98)
 btnReduceMotion.Font = Enum.Font.GothamBlack
 btnReduceMotion.TextSize = 12
@@ -12399,9 +12815,9 @@ btnReduceMotion.ZIndex = 24
 btnReduceMotion.Parent = setMotionRow
 addCorner(btnReduceMotion, 7)
 
-local setQuickRow = makeSettingsRow(4)
+local setQuickRow = makeSettingsRow(5)
 local btnSetGhost = Instance.new("TextButton")
-btnSetGhost.Position = UDim2.fromOffset(8, 8)
+btnSetGhost.Position = UDim2.fromOffset(8, 5)
 btnSetGhost.Size = UDim2.new(0.5, -12, 0, 32)
 btnSetGhost.BackgroundColor3 = Color3.fromRGB(48, 128, 148)
 btnSetGhost.Font = Enum.Font.GothamBlack
@@ -12413,7 +12829,7 @@ btnSetGhost.Parent = setQuickRow
 addCorner(btnSetGhost, 7)
 
 local btnSetLang = Instance.new("TextButton")
-btnSetLang.Position = UDim2.new(0.5, 4, 0, 8)
+btnSetLang.Position = UDim2.new(0.5, 4, 0, 5)
 btnSetLang.Size = UDim2.new(0.5, -12, 0, 32)
 btnSetLang.BackgroundColor3 = Color3.fromRGB(52, 88, 132)
 btnSetLang.Font = Enum.Font.GothamBlack
@@ -12428,6 +12844,16 @@ local function syncSettingsModalUi()
 	setTitle.Text = tr("CÀI ĐẶT & TRỢ NĂNG", "SETTINGS & ACCESSIBILITY")
 	setBgmLbl.Text = tr("Nhạc Nền (BGM)", "Music (BGM)")
 	setSfxLbl.Text = tr("Hiệu Ứng (SFX)", "Effects (SFX)")
+	setGfxLbl.Text = Localization.GetGraphicsRowLabel(currentLang)
+	for qLevel = 1, 3 do
+		local qBtn = gfxQualityBtns[qLevel]
+		if qBtn then
+			local isActive = (graphicsQuality == qLevel)
+			qBtn.Text = Localization.GetGraphicsQualityLabel(qLevel, currentLang)
+			qBtn.BackgroundColor3 = if isActive then Color3.fromRGB(42, 158, 96) else Color3.fromRGB(54, 66, 92)
+			qBtn.TextColor3 = if isActive then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(208, 222, 242)
+		end
+	end
 	setMotionLbl.Text = tr("Giảm Chuyển Động (Rung/Xoay)", "Reduce Motion (Shake/Spin)")
 	setBgmVal.Text = string.format("%d%%", math.floor(bgmVolumeScale * 100 + 0.5))
 	setSfxVal.Text = string.format("%d%%", math.floor(sfxVolumeScale * 100 + 0.5))
@@ -12436,6 +12862,25 @@ local function syncSettingsModalUi()
 	btnSetGhost.Text = if ghostHidden then tr("BÓNG MA: TẮT", "PB GHOST: OFF") else tr("BÓNG MA: BẬT", "PB GHOST: ON")
 	btnSetGhost.BackgroundColor3 = if ghostHidden then Color3.fromRGB(78, 72, 88) else Color3.fromRGB(48, 128, 148)
 	btnSetLang.Text = tr("NGÔN NGỮ: ", "LANG: ") .. (if currentLang == "vi" then "TIẾNG VIỆT" else "ENGLISH")
+end
+
+local function applyGraphicsQualityChoice(nextQuality: number)
+	local clamped = math.clamp(math.floor(nextQuality), 1, 3)
+	graphicsQuality = clamped
+	lastLocalGraphicsChangeClock = os.clock()
+	localPlayer:SetAttribute("GraphicsQuality", clamped)
+	ctrlRemote:FireServer("SetGraphicsQuality", clamped)
+	syncSettingsModalUi()
+	playUiSfx("Click", 2.08)
+end
+
+for qLevel = 1, 3 do
+	local qBtn = gfxQualityBtns[qLevel]
+	if qBtn then
+		qBtn.Activated:Connect(function()
+			applyGraphicsQualityChoice(qLevel)
+		end)
+	end
 end
 
 local function applyBgmScale(nextScale: number)
@@ -12746,6 +13191,14 @@ RemotesInit.GetEvent("PlayerPerksSync").OnClientEvent:Connect(function(perks: { 
 	if typeof(perks.AssignedBayOrigin) == "Vector3" then
 		assignedBayOrigin = perks.AssignedBayOrigin
 	end
+	if typeof(perks.GraphicsQuality) == "number" and (os.clock() - lastLocalGraphicsChangeClock) >= 1.0 then
+		local syncedQ = math.clamp(math.floor(perks.GraphicsQuality), 1, 3)
+		if syncedQ ~= graphicsQuality then
+			graphicsQuality = syncedQ
+			localPlayer:SetAttribute("GraphicsQuality", syncedQ)
+			syncSettingsModalUi()
+		end
+	end
 
 	applyShopLanguageAndPerks(perks)
 
@@ -13033,7 +13486,7 @@ end)
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="ModuleScript" referent="RBXPKG0026">
+			<Item class="ModuleScript" referent="RBXPKG0027">
 				<Properties>
 					<string name="Name">HudLayout</string>
 					<string name="ScriptGuid">{86233E4C-6219-5B18-95ED-0AF8F159E408}</string>
@@ -13130,7 +13583,7 @@ return HudLayout
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="LocalScript" referent="RBXPKG0027">
+			<Item class="LocalScript" referent="RBXPKG0028">
 				<Properties>
 					<string name="Name">SpeedWindFX</string>
 					<string name="ScriptGuid">{7C69D3A8-8CAC-5D74-92F1-2A4B2185623F}</string>
@@ -13177,6 +13630,27 @@ local isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
 local bgmVolumeScale = tonumber(localPlayer:GetAttribute("BgmVolumeScale")) or 1.0
 local sfxVolumeScale = tonumber(localPlayer:GetAttribute("SfxVolumeScale")) or 1.0
 local isReduceMotion = (localPlayer:GetAttribute("ReduceMotion") == true)
+local graphicsQuality: number = (function(): number
+	local attr = localPlayer:GetAttribute("GraphicsQuality")
+	if typeof(attr) == "number" then
+		return math.clamp(math.floor(attr), 1, 3)
+	end
+	return 2
+end)()
+
+local GRAPHICS_SCALED_EMITTERS: { [string]: boolean } = {
+	NitroFlame = true,
+	DamageSmoke = true,
+	WheelDustFX = true,
+	IceSkidFX = true,
+	SlipstreamFX = true,
+	FractureSparks = true,
+	RepairSparks = true,
+	BoostSparks = true,
+	SpringBurstFX = true,
+	MagnetPulse = true,
+	FireworkBurst = true,
+}
 
 -- Âm thanh Động Cơ DSP, Gió Rít DSP & Nhạc Nền Động BGM (khởi tạo 1 lần ngoài RenderStepped, ăn theo nút 🔊 & 🎵!)
 local engineHumSound = Instance.new("Sound")
@@ -13445,6 +13919,80 @@ if not boostColorFx then
 	boostColorFx = cc
 end
 
+local function applyGraphicsQualityToParticle(inst: Instance, qualityLevel: number)
+	if inst:IsA("ParticleEmitter") and GRAPHICS_SCALED_EMITTERS[inst.Name] then
+		-- Điều chỉnh Rate dựa trên ClientOrigRate để không xung đột với trạng thái Enabled do Server quản lý!
+		local origAttr = inst:GetAttribute("ClientOrigRate")
+		local origRate = if typeof(origAttr) == "number" then origAttr else inst.Rate
+		if origAttr == nil then
+			inst:SetAttribute("ClientOrigRate", origRate)
+		end
+		if qualityLevel <= 1 then
+			inst.Rate = 0
+		elseif qualityLevel >= 3 then
+			inst.Rate = if origRate > 0 then math.max(1, math.floor(origRate * 1.35 + 0.5)) else 0
+		else
+			inst.Rate = origRate
+		end
+	end
+end
+
+local function applyGraphicsQualityToLightingEffect(child: Instance, qualityLevel: number)
+	if child:IsA("BloomEffect") then
+		child.Enabled = (qualityLevel >= 2)
+		if qualityLevel >= 3 then
+			child.Size = 24
+			child.Threshold = 1.05
+		elseif qualityLevel == 2 then
+			child.Size = 18
+			child.Threshold = 1.15
+		end
+	elseif child:IsA("SunRaysEffect") then
+		child.Enabled = (qualityLevel >= 2)
+		if qualityLevel >= 3 then
+			child.Intensity = 0.14
+			child.Spread = 0.78
+		elseif qualityLevel == 2 then
+			child.Intensity = 0.08
+			child.Spread = 0.65
+		end
+	elseif child:IsA("ColorCorrectionEffect") then
+		child.Enabled = (qualityLevel >= 2)
+	end
+end
+
+local function applyGraphicsQuality(level: number)
+	local clamped = math.clamp(math.floor(level), 1, 3)
+	graphicsQuality = clamped
+
+	Lighting.GlobalShadows = (clamped >= 2)
+	for _, child in ipairs(Lighting:GetChildren()) do
+		applyGraphicsQualityToLightingEffect(child, clamped)
+	end
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		applyGraphicsQualityToParticle(desc, clamped)
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("GraphicsQuality"):Connect(function()
+	local qVal = localPlayer:GetAttribute("GraphicsQuality")
+	if typeof(qVal) == "number" then
+		applyGraphicsQuality(qVal)
+	end
+end)
+
+Lighting.ChildAdded:Connect(function(child: Instance)
+	applyGraphicsQualityToLightingEffect(child, graphicsQuality)
+end)
+
+Workspace.DescendantAdded:Connect(function(desc: Instance)
+	if graphicsQuality ~= 2 then
+		applyGraphicsQualityToParticle(desc, graphicsQuality)
+	end
+end)
+
+applyGraphicsQuality(graphicsQuality)
+
 local BIOME_ATMOSPHERES = {
 	{ MaxM = 200, AtmoColor = Color3.fromRGB(190, 220, 250), Ambient = Color3.fromRGB(125, 138, 155), Density = 0.22 },
 	{ MaxM = 400, AtmoColor = Color3.fromRGB(245, 200, 155), Ambient = Color3.fromRGB(145, 128, 112), Density = 0.26 },
@@ -13576,19 +14124,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- Hiệu ứng ánh sáng động nhẹ khi bứt tốc BoostStrip / Hút Gió / Nitro mạnh & cán đích 1,000M (0 tạo mới Instance!)
 	local blend = math.clamp(dt * 2.5, 0.02, 0.25)
 	if speedBloom then
-		if isReduceMotion then
-			speedBloom.Intensity = 0.08
+		if graphicsQuality <= 1 then
+			speedBloom.Enabled = false
+		elseif isReduceMotion then
+			speedBloom.Enabled = true
+			speedBloom.Intensity = if graphicsQuality >= 3 then 0.12 else 0.08
 		else
+			speedBloom.Enabled = true
+			local bloomMult = if graphicsQuality >= 3 then 1.35 else 1.0
 			local draftBloom = if isDrafting then 0.08 else 0
-			local targetBloom = 0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32
+			local targetBloom = (0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32) * bloomMult
 			speedBloom.Intensity = speedBloom.Intensity + (targetBloom - speedBloom.Intensity) * math.clamp(dt * 8, 0.05, 0.35)
 		end
 	end
 	if boostColorFx then
-		if isReduceMotion then
+		if graphicsQuality <= 1 then
+			boostColorFx.Enabled = false
+		elseif isReduceMotion then
+			boostColorFx.Enabled = true
 			boostColorFx.Brightness = 0
 			boostColorFx.Saturation = 0
 		else
+			boostColorFx.Enabled = true
 			local targetBright = boostPulse * 0.06 + finishPulse * 0.08
 			local draftSat = if isDrafting then 0.06 else 0
 			local targetSat = math.clamp((currentSpeed - 70) / 260, 0, 0.12) + draftSat + boostPulse * 0.14 + finishPulse * 0.22
@@ -13726,7 +14283,7 @@ end)
 ]]></ProtectedString>
 				</Properties>
 			</Item>
-			<Item class="ModuleScript" referent="RBXPKG0028">
+			<Item class="ModuleScript" referent="RBXPKG0029">
 				<Properties>
 					<string name="Name">WaypointController</string>
 					<string name="ScriptGuid">{A213ED1F-1055-5EC0-BB93-52C4CCCB1C47}</string>

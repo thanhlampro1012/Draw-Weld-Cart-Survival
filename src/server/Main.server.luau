@@ -13,6 +13,7 @@ local RemotesInit = require(Shared:WaitForChild("RemotesInit"))
 local CanyonTrackBuilder = require(script.Parent:WaitForChild("CanyonTrackBuilder"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 local AnalyticsTracker = require(script.Parent:WaitForChild("AnalyticsTracker"))
+local BadgeManager = require(script.Parent:WaitForChild("BadgeManager"))
 local CartBuilderService = require(script.Parent:WaitForChild("CartBuilderService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 
@@ -26,6 +27,8 @@ MonetizationService.Init()
 local lastSlotSaveClock: { [Player]: number } = {}
 local lastCopyTopClock: { [Player]: number } = {}
 local lastLangSwitchClock: { [Player]: number } = {}
+local lastGraphicsSwitchClock: { [Player]: number } = {}
+local friendPairCache: { [Player]: { [number]: boolean } } = {}
 
 local function sanitizeSlotCellsForPlayer(player: Player, rawCells: unknown): { { number } }
 	local out: { { number } } = {}
@@ -146,7 +149,8 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 	if slotIdx < 1 or slotIdx > GameConfig.BLUEPRINT_SLOT_COUNT then
 		return
 	end
-	if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
+	local slotProf = DataManager.GetProfile(player)
+	if not slotProf or not DataManager.IsReady(player) then
 		return
 	end
 	local maxUnlocked = DataManager.GetUnlockedSlotCount(player)
@@ -173,6 +177,17 @@ RemotesInit.GetEvent("BlueprintSlotRequest").OnServerEvent:Connect(function(play
 			Color3.fromRGB(255, 165, 85)
 		)
 		return
+	end
+
+	local hasUpgradedBlueprint = slotProf.HasIronFrame
+		or slotProf.HasInkUpgrade
+		or slotProf.HasTurboNitro
+		or slotProf.HasExtraGarageSlot
+		or slotProf.HasTitaniumVIP
+		or slotProf.HasMonsterWheels
+		or (#savedCells > GameConfig.BASE_MAX_BLOCKS)
+	if hasUpgradedBlueprint then
+		BadgeManager.AwardBadge(player, "MasterEngineer")
 	end
 
 	DataManager.RequestSavePlayer(player)
@@ -313,14 +328,112 @@ RemotesInit.GetEvent("CartControlEvent").OnServerEvent:Connect(function(player: 
 			CartBuilderService.RefreshEngineerBadge(player)
 			MonetizationService.SyncPerks(player, false)
 		end
+	elseif cmd == "SetGraphicsQuality" then
+		local now = os.clock()
+		if lastGraphicsSwitchClock[player] and (now - lastGraphicsSwitchClock[player]) < 0.25 then
+			return
+		end
+		if typeof(flag) ~= "number" or flag ~= flag or math.abs(flag) >= math.huge then
+			return
+		end
+		if not DataManager.GetProfile(player) or not DataManager.IsReady(player) then
+			return
+		end
+		lastGraphicsSwitchClock[player] = now
+		local clampedQ = math.clamp(math.floor(flag), 1, 3)
+		if DataManager.SetGraphicsQuality(player, clampedQ) then
+			DataManager.RequestSavePlayer(player)
+			MonetizationService.SyncPerks(player, false)
+		end
 	end
 end)
 
--- 3. Quản lý vòng đời Kỹ sư vào / rời phòng
+-- 3. Quản lý vòng đời Kỹ sư vào / rời phòng & Thưởng Chơi Cùng Bạn Bè (+10%/bạn, tối đa +30%)
 local charAddedConns: { [Player]: RBXScriptConnection } = {}
 local lastProfileDigest: { [Player]: string } = {}
 local lastVoteChampClock: { [Player]: number } = {}
 local votedChampionUsers: { [Player]: { [number]: boolean } } = {}
+
+local function checkFriendsCached(plr: Player, other: Player): boolean
+	if plr == other or plr.UserId <= 0 or other.UserId <= 0 then
+		return false
+	end
+	local cache = friendPairCache[plr]
+	if not cache then
+		cache = {}
+		friendPairCache[plr] = cache
+	end
+	local cached = cache[other.UserId]
+	if cached ~= nil then
+		return cached
+	end
+	local ok, isFriend = pcall(function()
+		return plr:IsFriendsWithAsync(other.UserId)
+	end)
+	if ok then
+		local val = (isFriend == true)
+		if plr.Parent == Players and friendPairCache[plr] == cache then
+			cache[other.UserId] = val
+		end
+		if other.Parent == Players then
+			local otherCache = friendPairCache[other]
+			if not otherCache then
+				otherCache = {}
+				friendPairCache[other] = otherCache
+			end
+			otherCache[plr.UserId] = val
+		end
+		return val
+	end
+	return false
+end
+
+local function refreshFriendBonusesForAll(notifyPlayer: Player?, excludedPlayer: Player?)
+	task.spawn(function()
+		local playersList = Players:GetPlayers()
+		for _, plr in ipairs(playersList) do
+			if plr ~= excludedPlayer and plr.Parent == Players then
+				local friendCount = 0
+				for _, other in ipairs(playersList) do
+					if other ~= plr and other ~= excludedPlayer and other.Parent == Players and checkFriendsCached(plr, other) then
+						friendCount += 1
+					end
+				end
+				local changed = DataManager.SetFriendCount(plr, friendCount)
+				if changed and DataManager.GetProfile(plr) then
+					MonetizationService.SyncPerks(plr, false)
+				end
+				if notifyPlayer == plr and friendCount > 0 then
+					local pct = math.min(
+						math.floor(GameConfig.FRIEND_BONUS.MaxBonus * 100 + 0.5),
+						math.floor(friendCount * GameConfig.FRIEND_BONUS.BonusPerFriend * 100 + 0.5)
+					)
+					local targetPlr = plr
+					local countSnap = friendCount
+					task.delay(5.5, function()
+						if targetPlr.Parent == Players then
+							Localization.SendBanner(
+								RemotesInit.GetEvent("GameBannerAlert"),
+								targetPlr,
+								string.format(
+									"THƯỞNG BẠN BÈ: Đang chơi cùng %d người bạn (+%d%% Ốc Vít Vàng mọi lượt chạy)!",
+									countSnap,
+									pct
+								),
+								string.format(
+									"FRIEND BONUS: Playing with %d friend(s) (+%d%% Gold Bolts on gameplay)!",
+									countSnap,
+									pct
+								),
+								Color3.fromRGB(115, 240, 165)
+							)
+						end
+					end)
+				end
+			end
+		end
+	end)
+end
 
 type SprintScoreEntry = {
 	Meters: number,
@@ -338,6 +451,7 @@ local function onPlayerAdded(player: Player)
 	end
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedWorkshop")
 	MonetizationService.CheckOwnedPasses(player)
+	refreshFriendBonusesForAll(player, nil)
 	local sentInitialBlueprint = false
 
 	local function onChar(char: Model)
@@ -393,14 +507,21 @@ Players.PlayerRemoving:Connect(function(player)
 	lastSlotSaveClock[player] = nil
 	lastCopyTopClock[player] = nil
 	lastLangSwitchClock[player] = nil
+	lastGraphicsSwitchClock[player] = nil
+	friendPairCache[player] = nil
+	for _, cachedPeers in pairs(friendPairCache) do
+		cachedPeers[player.UserId] = nil
+	end
 	lastProfileDigest[player] = nil
 	lastVoteChampClock[player] = nil
 	votedChampionUsers[player] = nil
 	sprintScores[player] = nil
+	BadgeManager.CleanupPlayer(player)
 	CartBuilderService.CleanupPlayer(player)
 	MonetizationService.CleanupPlayer(player)
 	AnalyticsTracker.CleanupPlayer(player)
 	DataManager.CleanupPlayer(player)
+	task.defer(refreshFriendBonusesForAll, nil, player)
 end)
 
 -- 4. Cập nhật Bảng Điện Tử Vinh Danh Kỹ Sư Đỉnh Đồi (Top 5 phòng & Bệ Trưng Bày Quán Quân 3D mỗi 5 giây)

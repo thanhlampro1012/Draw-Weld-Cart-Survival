@@ -308,4 +308,20 @@ function Localization.GetRankTitle(bestMeters: number, lang: LangCode): string
 	return Localization.Pick(lang, "Tân Binh Vẽ Xe", "Rookie Cart Builder")
 end
 
+local GRAPHICS_QUALITY_LABELS: { [number]: { vi: string, en: string } } = {
+	[1] = { vi = "Thấp", en = "Low" },
+	[2] = { vi = "Vừa", en = "Medium" },
+	[3] = { vi = "Cao", en = "High" },
+}
+
+function Localization.GetGraphicsQualityLabel(level: number, lang: LangCode): string
+	local clamped = math.clamp(math.floor(level), 1, 3)
+	local item = GRAPHICS_QUALITY_LABELS[clamped] or GRAPHICS_QUALITY_LABELS[2]
+	return if lang == "vi" then item.vi else item.en
+end
+
+function Localization.GetGraphicsRowLabel(lang: LangCode): string
+	return Localization.Pick(lang, "Đồ Họa", "Graphics")
+end
+
 return Localization

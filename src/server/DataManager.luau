@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BoltsReceiptPolicy = require(Shared:WaitForChild("BoltsReceiptPolicy"))
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
 
 local DataManager = {}
 
@@ -135,11 +136,13 @@ export type EngineerProfile = {
 	WeeklyChallengeWeekKey: number,
 	WeeklyChallengeProgress: number,
 	WeeklyChallengeClaimed: boolean,
+	GraphicsQuality: number,
 	ProcessedReceipts: { string },
 	LoadedFromStore: boolean,
 }
 
 local profiles: { [Player]: EngineerProfile } = {}
+local friendCountCache: { [Player]: number } = {}
 local loadingPlayers: { [Player]: boolean } = {}
 local lockOwned: { [Player]: boolean } = {}
 local savingLocks: { [Player]: boolean } = {}
@@ -203,6 +206,7 @@ local function createDefaultProfile(loadedOk: boolean): EngineerProfile
 		WeeklyChallengeWeekKey = getCurrentUtcWeekKey(),
 		WeeklyChallengeProgress = 0,
 		WeeklyChallengeClaimed = false,
+		GraphicsQuality = 2,
 		ProcessedReceipts = {},
 		LoadedFromStore = loadedOk,
 	}
@@ -564,6 +568,10 @@ function DataManager.LoadPlayer(player: Player): EngineerProfile?
 					prof.WeeklyChallengeWeekKey = wKey
 					prof.WeeklyChallengeProgress = wProg
 					prof.WeeklyChallengeClaimed = wClaimed
+					local savedGfx = tonumber(saved.GraphicsQuality)
+					if savedGfx and savedGfx == savedGfx and savedGfx >= 1 and savedGfx <= 3 then
+						prof.GraphicsQuality = math.clamp(math.floor(savedGfx), 1, 3)
+					end
 					if type(saved.ProcessedReceipts) == "table" then
 						local savedReceipts = saved.ProcessedReceipts :: { unknown }
 						for i = 1, math.min(#savedReceipts, MAX_SAVED_RECEIPTS) do
@@ -738,6 +746,7 @@ function DataManager.SavePlayer(player: Player, releaseLock: boolean?): boolean
 			WeeklyChallengeWeekKey = cleanWeekKey,
 			WeeklyChallengeProgress = cleanWeekProg,
 			WeeklyChallengeClaimed = cleanWeekClaimed,
+			GraphicsQuality = math.clamp(math.floor(curProf.GraphicsQuality), 1, 3),
 			LoginStreakCount = math.max(0, math.floor(curProf.LoginStreakCount)),
 			LastLoginClaimDayKey = math.max(0, math.floor(curProf.LastLoginClaimDayKey)),
 			ProcessedReceipts = table.clone(curProf.ProcessedReceipts),
@@ -1008,12 +1017,56 @@ function DataManager.GetMaterialTierForPlayer(player: Player): string
 	return "Wood"
 end
 
+function DataManager.GetGraphicsQuality(player: Player): number
+	local prof = profiles[player]
+	if not prof then
+		return 2
+	end
+	return math.clamp(math.floor(prof.GraphicsQuality), 1, 3)
+end
+
+function DataManager.SetGraphicsQuality(player: Player, quality: number): boolean
+	local prof = profiles[player]
+	if not prof or quality ~= quality or math.abs(quality) >= math.huge then
+		return false
+	end
+	local clamped = math.clamp(math.floor(quality), 1, 3)
+	if prof.GraphicsQuality == clamped then
+		return false
+	end
+	prof.GraphicsQuality = clamped
+	return true
+end
+
+function DataManager.SetFriendCount(player: Player, friendCount: number): boolean
+	local clamped = math.max(0, math.floor(friendCount))
+	local prev = friendCountCache[player] or 0
+	if prev == clamped then
+		return false
+	end
+	friendCountCache[player] = clamped
+	return true
+end
+
+function DataManager.GetFriendCount(player: Player): number
+	return friendCountCache[player] or 0
+end
+
+function DataManager.GetFriendBonusRatio(player: Player): number
+	local count = friendCountCache[player] or 0
+	if count <= 0 then
+		return 0
+	end
+	return math.min(GameConfig.FRIEND_BONUS.MaxBonus, count * GameConfig.FRIEND_BONUS.BonusPerFriend)
+end
+
 function DataManager.AddBolts(player: Player, baseAmount: number, skipMultiplier: boolean?): number
 	local prof = profiles[player]
 	if not prof then
 		return 0
 	end
-	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true)
+	local friendRatio = if skipMultiplier == true then 0 else DataManager.GetFriendBonusRatio(player)
+	local granted = BoltsReceiptPolicy.computeGrant(baseAmount, prof.HasDoubleBolts, skipMultiplier == true, friendRatio)
 	if granted <= 0 then
 		return 0
 	end
@@ -1723,6 +1776,7 @@ function DataManager.CleanupPlayer(player: Player)
 	closingPlayers[player] = true
 	reservedBolts[player] = nil
 	removedReceipts[player] = nil
+	friendCountCache[player] = nil
 	local prof = profiles[player]
 	if prof and prof.BestMeters >= 10 then
 		DataManager.SubmitGlobalBestMeters(player, prof.BestMeters, true)

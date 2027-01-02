@@ -721,4 +721,46 @@ GameConfig.SOUNDS = {
 	WorkshopBgm = "rbxassetid://1848354536",
 }
 
+-- 14. Hệ thống 5 Huy Hiệu Roblox (BadgeService - điền BadgeId thật từ Creator Hub sau)
+export type BadgeSpec = {
+	Id: number,
+	Name: string,
+	NameEn: string,
+}
+
+GameConfig.BADGES = {
+	FirstCartLaunch = {
+		Id = 0,
+		Name = "Chuyến Phóng Xe Đầu Tiên",
+		NameEn = "First Cart Launch",
+	},
+	Reach500M = {
+		Id = 0,
+		Name = "Vượt Mốc 500M Hẻm Núi",
+		NameEn = "500M Canyon Survivor",
+	},
+	Reach1000M = {
+		Id = 0,
+		Name = "Chinh Phục Đài Vinh Quang 1,000M",
+		NameEn = "1,000M Victory Conqueror",
+	},
+	MasterEngineer = {
+		Id = 0,
+		Name = "Kỹ Sư Chế Tạo Bậc Thầy",
+		NameEn = "Master Cart Engineer",
+	},
+	SpeedDemon = {
+		Id = 0,
+		Name = "Ác Quỷ Tốc Độ Speedrun",
+		NameEn = "Speedrun Demon",
+	},
+} :: { [string]: BadgeSpec }
+
+-- 14b. Thưởng Chơi Cùng Bạn Bè (+10% / bạn cùng server, tối đa +30% Ốc Vít Vàng từ gameplay)
+GameConfig.FRIEND_BONUS = {
+	BonusPerFriend = 0.10,
+	MaxBonus = 0.30,
+	MaxFriendsCounted = 3,
+}
+
 return GameConfig

@@ -41,6 +41,27 @@ local isMusicMuted = (localPlayer:GetAttribute("MusicMuted") == true)
 local bgmVolumeScale = tonumber(localPlayer:GetAttribute("BgmVolumeScale")) or 1.0
 local sfxVolumeScale = tonumber(localPlayer:GetAttribute("SfxVolumeScale")) or 1.0
 local isReduceMotion = (localPlayer:GetAttribute("ReduceMotion") == true)
+local graphicsQuality: number = (function(): number
+	local attr = localPlayer:GetAttribute("GraphicsQuality")
+	if typeof(attr) == "number" then
+		return math.clamp(math.floor(attr), 1, 3)
+	end
+	return 2
+end)()
+
+local GRAPHICS_SCALED_EMITTERS: { [string]: boolean } = {
+	NitroFlame = true,
+	DamageSmoke = true,
+	WheelDustFX = true,
+	IceSkidFX = true,
+	SlipstreamFX = true,
+	FractureSparks = true,
+	RepairSparks = true,
+	BoostSparks = true,
+	SpringBurstFX = true,
+	MagnetPulse = true,
+	FireworkBurst = true,
+}
 
 -- Âm thanh Động Cơ DSP, Gió Rít DSP & Nhạc Nền Động BGM (khởi tạo 1 lần ngoài RenderStepped, ăn theo nút 🔊 & 🎵!)
 local engineHumSound = Instance.new("Sound")
@@ -309,6 +330,80 @@ if not boostColorFx then
 	boostColorFx = cc
 end
 
+local function applyGraphicsQualityToParticle(inst: Instance, qualityLevel: number)
+	if inst:IsA("ParticleEmitter") and GRAPHICS_SCALED_EMITTERS[inst.Name] then
+		-- Điều chỉnh Rate dựa trên ClientOrigRate để không xung đột với trạng thái Enabled do Server quản lý!
+		local origAttr = inst:GetAttribute("ClientOrigRate")
+		local origRate = if typeof(origAttr) == "number" then origAttr else inst.Rate
+		if origAttr == nil then
+			inst:SetAttribute("ClientOrigRate", origRate)
+		end
+		if qualityLevel <= 1 then
+			inst.Rate = 0
+		elseif qualityLevel >= 3 then
+			inst.Rate = if origRate > 0 then math.max(1, math.floor(origRate * 1.35 + 0.5)) else 0
+		else
+			inst.Rate = origRate
+		end
+	end
+end
+
+local function applyGraphicsQualityToLightingEffect(child: Instance, qualityLevel: number)
+	if child:IsA("BloomEffect") then
+		child.Enabled = (qualityLevel >= 2)
+		if qualityLevel >= 3 then
+			child.Size = 24
+			child.Threshold = 1.05
+		elseif qualityLevel == 2 then
+			child.Size = 18
+			child.Threshold = 1.15
+		end
+	elseif child:IsA("SunRaysEffect") then
+		child.Enabled = (qualityLevel >= 2)
+		if qualityLevel >= 3 then
+			child.Intensity = 0.14
+			child.Spread = 0.78
+		elseif qualityLevel == 2 then
+			child.Intensity = 0.08
+			child.Spread = 0.65
+		end
+	elseif child:IsA("ColorCorrectionEffect") then
+		child.Enabled = (qualityLevel >= 2)
+	end
+end
+
+local function applyGraphicsQuality(level: number)
+	local clamped = math.clamp(math.floor(level), 1, 3)
+	graphicsQuality = clamped
+
+	Lighting.GlobalShadows = (clamped >= 2)
+	for _, child in ipairs(Lighting:GetChildren()) do
+		applyGraphicsQualityToLightingEffect(child, clamped)
+	end
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		applyGraphicsQualityToParticle(desc, clamped)
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("GraphicsQuality"):Connect(function()
+	local qVal = localPlayer:GetAttribute("GraphicsQuality")
+	if typeof(qVal) == "number" then
+		applyGraphicsQuality(qVal)
+	end
+end)
+
+Lighting.ChildAdded:Connect(function(child: Instance)
+	applyGraphicsQualityToLightingEffect(child, graphicsQuality)
+end)
+
+Workspace.DescendantAdded:Connect(function(desc: Instance)
+	if graphicsQuality ~= 2 then
+		applyGraphicsQualityToParticle(desc, graphicsQuality)
+	end
+end)
+
+applyGraphicsQuality(graphicsQuality)
+
 local BIOME_ATMOSPHERES = {
 	{ MaxM = 200, AtmoColor = Color3.fromRGB(190, 220, 250), Ambient = Color3.fromRGB(125, 138, 155), Density = 0.22 },
 	{ MaxM = 400, AtmoColor = Color3.fromRGB(245, 200, 155), Ambient = Color3.fromRGB(145, 128, 112), Density = 0.26 },
@@ -440,19 +535,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- Hiệu ứng ánh sáng động nhẹ khi bứt tốc BoostStrip / Hút Gió / Nitro mạnh & cán đích 1,000M (0 tạo mới Instance!)
 	local blend = math.clamp(dt * 2.5, 0.02, 0.25)
 	if speedBloom then
-		if isReduceMotion then
-			speedBloom.Intensity = 0.08
+		if graphicsQuality <= 1 then
+			speedBloom.Enabled = false
+		elseif isReduceMotion then
+			speedBloom.Enabled = true
+			speedBloom.Intensity = if graphicsQuality >= 3 then 0.12 else 0.08
 		else
+			speedBloom.Enabled = true
+			local bloomMult = if graphicsQuality >= 3 then 1.35 else 1.0
 			local draftBloom = if isDrafting then 0.08 else 0
-			local targetBloom = 0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32
+			local targetBloom = (0.08 + math.clamp((currentSpeed - 65) / 110, 0, 0.16) + draftBloom + boostPulse * 0.24 + finishPulse * 0.32) * bloomMult
 			speedBloom.Intensity = speedBloom.Intensity + (targetBloom - speedBloom.Intensity) * math.clamp(dt * 8, 0.05, 0.35)
 		end
 	end
 	if boostColorFx then
-		if isReduceMotion then
+		if graphicsQuality <= 1 then
+			boostColorFx.Enabled = false
+		elseif isReduceMotion then
+			boostColorFx.Enabled = true
 			boostColorFx.Brightness = 0
 			boostColorFx.Saturation = 0
 		else
+			boostColorFx.Enabled = true
 			local targetBright = boostPulse * 0.06 + finishPulse * 0.08
 			local draftSat = if isDrafting then 0.06 else 0
 			local targetSat = math.clamp((currentSpeed - 70) / 260, 0, 0.12) + draftSat + boostPulse * 0.14 + finishPulse * 0.22

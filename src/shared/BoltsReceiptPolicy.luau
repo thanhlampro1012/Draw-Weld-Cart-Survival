@@ -12,13 +12,23 @@ export type BoltsLedger = {
 	receipts: { [string]: boolean },
 }
 
--- Gói mua IAP không bao giờ nhân đôi theo quyền DoubleBolts; chỉ thưởng gameplay mới nhân 2.
-function BoltsReceiptPolicy.computeGrant(baseAmount: number, hasDoubleBolts: boolean, skipMultiplier: boolean): number
+-- Gói mua IAP / Giftcode không bao giờ nhân đôi hay cộng FriendBonus; chỉ thưởng gameplay mới nhân 2 & +FriendBonus (tối đa +30%).
+function BoltsReceiptPolicy.computeGrant(
+	baseAmount: number,
+	hasDoubleBolts: boolean,
+	skipMultiplier: boolean,
+	friendBonusRatio: number?
+): number
 	if baseAmount ~= baseAmount or baseAmount <= 0 or baseAmount >= math.huge then
 		return 0
 	end
 	local mult = if (not skipMultiplier and hasDoubleBolts) then 2 else 1
-	return math.floor(baseAmount * mult)
+	local baseGranted = math.floor(baseAmount * mult)
+	if not skipMultiplier and friendBonusRatio and friendBonusRatio == friendBonusRatio and friendBonusRatio > 0 then
+		local clampedBonus = math.min(0.30, friendBonusRatio)
+		return math.floor(baseGranted * (1 + clampedBonus) + 0.5)
+	end
+	return baseGranted
 end
 
 -- Tách Bolts đang chờ xác nhận lưu khỏi số dư có thể tiêu để chế xe.
